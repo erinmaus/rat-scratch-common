@@ -37,11 +37,11 @@ function PipelineBLAS:getNodeCount()
 end
 
 function PipelineBLAS:getIndexData()
-	return self.nodes
+	return self.indices
 end
 
 function PipelineBLAS:getIndexCount()
-	return self.nodeCount
+	return self.indexCount
 end
 
 function PipelineBLAS:getBounds()

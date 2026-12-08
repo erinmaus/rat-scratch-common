@@ -136,6 +136,54 @@ function RaycastWorld:_getSceneInfo(scene)
 	return sceneInfo
 end
 
+--- @param shader love.Shader
+--- @param qualityPreset string
+--- @param scene RatScratch.Pipeline.Scene
+function RaycastWorld:bind(shader, qualityPreset, scene)
+	local info = self:_getSceneInfo(scene)
+
+	local tlasIndex = self.bvhNodesBuffer:getIndexCount(info.tlas)
+	if shader:hasUniform("rat_Scene.tlasIndex") then
+		shader:send("rat_Scene.tlasIndex", tlasIndex - 1)
+	end
+
+	local tlasObjectIndicesIndex =
+		self.bvhObjectIndicesBuffer:getIndexCount(info.tlas)
+	if shader:hasUniform("rat_Scene.tlasObjectIndicesIndex") then
+		shader:send(
+			"rat_Scene.tlasObjectIndicesIndex",
+			tlasObjectIndicesIndex - 1
+		)
+	end
+
+	local tlasInstanceIndexOffset =
+		self.blasInstancesBuffer:getIndexCount(info.blasInstances)
+	if shader:hasUniform("rat_Scene.tlasInstanceIndexOffset") then
+		shader:send(
+			"rat_Scene.tlasInstanceIndexOffset",
+			tlasInstanceIndexOffset - 1
+		)
+	end
+
+	if shader:hasUniform("rat_BLASInstancesBuffer") then
+		shader:send(
+			"rat_BLASInstancesBuffer",
+			self.blasInstancesBuffer:getBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_BVHNodesBuffer") then
+		shader:send("rat_BVHNodesBuffer", self.bvhNodesBuffer:getBuffer())
+	end
+
+	if shader:hasUniform("rat_BVHNodeObjectIndicesBuffer") then
+		shader:send(
+			"rat_BVHNodeObjectIndicesBuffer",
+			self.bvhObjectIndicesBuffer:getBuffer()
+		)
+	end
+end
+
 --- @param model RatScratch.Pipeline.Graphics3D.PipelineModel
 function RaycastWorld:addModel(model)
 	for i = 1, model:getMeshCount() do
@@ -147,8 +195,8 @@ function RaycastWorld:addModel(model)
 			self.bvhNodesBuffer:copyData(
 				blas,
 				blas:getNodeData(),
-				1,
-				blas:getNodeCount() + 1,
+				2,
+				blas:getNodeCount(),
 				0
 			)
 		end
@@ -196,9 +244,8 @@ function RaycastWorld:_flushModel(model)
 		local mesh = model:getMesh(i)
 		local blas = mesh:getBLAS()
 
-		local blasIndex, c1 = self.bvhNodesBuffer:getIndexCount(blas)
-		local blasIndicesIndex, c2 =
-			self.bvhObjectIndicesBuffer:getIndexCount(blas)
+		local blasIndex = self.bvhNodesBuffer:getIndexCount(blas)
+		local blasIndicesIndex = self.bvhObjectIndicesBuffer:getIndexCount(blas)
 
 		modelPipeline:setModelMeshBLASIndexIndicesIndex(
 			model,
@@ -271,6 +318,7 @@ end
 
 do
 	local _transform = love.math.newTransform()
+	local _inverseTransform = love.math.newTransform()
 
 	--- @param objectHandle RatScratch.Pipeline.ObjectHandle
 	function RaycastWorld:updateBLASInstancesTransform(objectHandle)
@@ -283,6 +331,7 @@ do
 		end
 
 		local combinedWorldLocalTransform = _transform
+		local inverseCombinedWorldLocalTransform = _inverseTransform
 
 		local index = 0
 		for i = 1, modelInstancesHandle:getHandleCount() do
@@ -345,11 +394,11 @@ function RaycastWorld:_prepareDirtyScene(scene)
 
 	local tlas = sceneInfo.tlas
 	do
-		self.bvhNodesBuffer:registerOrResize(tlas, tlas:getNodeCount())
+		self.bvhNodesBuffer:registerOrResize(tlas, tlas:getNodeCount() + 1)
 		self.bvhNodesBuffer:copyTable(
 			tlas,
 			tlas:getNodes(),
-			1,
+			2,
 			tlas:getNodeCount(),
 			1
 		)
@@ -377,29 +426,36 @@ function RaycastWorld:_prepareDirtyScenes()
 	end
 end
 
-function RaycastWorld:_flushDirtyScene(scene)
-	local sceneInfo = self.scenes[scene]
-	if not sceneInfo then
-		return
-	end
+do
+	local _inverseTransform = love.math.newTransform()
 
-	local blasInstances = sceneInfo.blasInstances
-	for i, blasInstance in ipairs(blasInstances) do
-		local mesh = blasInstance:getInstance()
-		local blas = mesh:getBLAS()
+	function RaycastWorld:_flushDirtyScene(scene)
+		local sceneInfo = self.scenes[scene]
+		if not sceneInfo then
+			return
+		end
 
-		local bvhIndex = self.bvhNodesBuffer:getIndexCount(blas)
-		local bvhOffset = self.bvhObjectIndicesBuffer:getIndexCount(blas)
+		local inverseTransform = _inverseTransform
+		local blasInstances = sceneInfo.blasInstances
+		for i, blasInstance in ipairs(blasInstances) do
+			local mesh = blasInstance:getInstance()
+			local blas = mesh:getBLAS()
 
-		self.blasInstancesBuffer:set(
-			blasInstances,
-			i,
-			1,
-			blasInstance:getTag(),
-			bvhIndex - 1,
-			bvhOffset - 1,
-			Transform.getTransposedMatrix(blasInstance:getTransform())
-		)
+			local bvhIndex = self.bvhNodesBuffer:getIndexCount(blas)
+			local bvhOffset = self.bvhObjectIndicesBuffer:getIndexCount(blas)
+
+			inverseTransform:inverseOf(blasInstance:getTransform())
+
+			self.blasInstancesBuffer:set(
+				blasInstances,
+				i,
+				1,
+				blasInstance:getTag(),
+				bvhIndex - 1,
+				bvhOffset - 1,
+				Transform.getTransposedMatrix(inverseTransform)
+			)
+		end
 	end
 end
 

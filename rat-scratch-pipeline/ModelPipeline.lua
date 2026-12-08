@@ -36,7 +36,9 @@ ModelPipeline.MODEL_INSTANCE_FORMAT = {
 }
 
 ModelPipeline.MESH_INSTANCE_FORMAT = {
-	{ location = 0, name = "materialInstanceIndex", format = "uint32" },
+	{ location = 0, name = "modelInstanceIndex", format = "uint32" },
+	{ location = 1, name = "meshIndex", format = "uint32" },
+	{ location = 2, name = "materialInstanceIndex", format = "uint32" },
 }
 
 ModelPipeline.MODEL_FORMAT = {
@@ -648,11 +650,19 @@ function ModelPipeline:_updateModelInstancesHandle(instances)
 			meshCount
 		)
 
+		local modelInstanceIndex =
+			self.modelInstancesBuffer:getIndexCount(instances)
+		local meshStartIndex =
+			self.meshesBuffer:getIndexCount(handle.model:get())
+
 		for j = 1, #handle.meshes do
+			local meshIndex = self.meshesBuffer
 			self.meshInstancesBuffer:set(
 				handle,
 				j,
 				1,
+				modelInstanceIndex - 1,
+				(meshStartIndex - 1) + (j - 1),
 				math.max(handle.meshes[j] - 1, 0)
 			)
 		end

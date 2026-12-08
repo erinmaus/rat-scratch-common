@@ -178,7 +178,7 @@ function PipelineBuffer:copyData(instance, data, index, count, offset)
 
 	index = math.min(index or 1, maxCount)
 	count = count or math.floor(data:getSize() / self.format:getStride())
-	Common.clamp(count, 0, maxCount - index + 1)
+	count = Common.clamp(count, 0, maxCount - index + 1)
 	offset = offset or 0
 
 	self.data:copyFromData(i + index - 1, count, data, offset)

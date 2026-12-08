@@ -58,7 +58,7 @@ function ObjectHandleEvent:getScene()
 end
 
 function ObjectHandleEvent:getPreviousScene()
-	return self.scene
+	return self.previousScene
 end
 
 --- @param resource RatScratch.Resource.Resource

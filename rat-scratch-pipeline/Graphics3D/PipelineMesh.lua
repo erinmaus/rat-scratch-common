@@ -169,7 +169,7 @@ end
 
 --- @return love.Data
 function PipelineMesh:getIndexData()
-	return self.meshletIndices
+	return self.indices
 end
 
 --- @return love.Data
