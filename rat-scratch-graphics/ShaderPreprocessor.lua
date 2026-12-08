@@ -1,5 +1,6 @@
 local Debug = require("rat-scratch-common").Debug
 local Path = require("rat-scratch-common").Path
+local etlua = require("lib.etlua")
 
 --- @alias RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies {
 ---   source: string,
@@ -110,12 +111,11 @@ end
 local LINE_PATTERN = "([^\r\n]*)[\r\n]?"
 local TRIMMED_LINE_PATTERN = "^%s*(.-)%s*$"
 local INCLUDE_PATTERN = '^#include "([^"]+)"'
+local EMBED_PATTERN = '^#embed "([^"]+)"'
 local PRAGMA_OPTION_PATTERN = "^#pragma option%s+([%w_]+)%s*(.*)"
 local FUNCTION_OPTION_VALUE_PATTERN = "%((.-)%)"
 local PRAGMA_LANGUAGE_PATTERN = "#pragma language%s+([^\n\r]+)"
-local TEMPLATE_INCLUDE_CAPTURE_PATTERN = '%$%("([^"]+)", %$([%w_]+)%$%)'
-local TEMPLATE_INCLUDE_PATTERN = '^.*(%$%("[^"]+", %$[%w_]+%$%))'
-local TEMPLATE_VARIABLE = "%$([%w_]+)%$"
+local TEMPLATE_FILENAME_PATTERN = "%.template%.glsl$"
 
 --- @param state RatScratch.Graphics.impl.ShaderProcessState
 --- @param currentFile RatScratch.Graphics.impl.ShaderProcessFile
@@ -171,132 +171,128 @@ local function wrapIncludeContent(content, filename)
 	return ("%s\n%s\n%s\n"):format(defineGuardBegin, content, defineGuardEnd)
 end
 
+local DEFAULT_VARIABLES = {
+	comma = function(i, count)
+		return i == count and "" or ","
+	end,
+
+	format = string.format,
+}
+
+local function wrapVariables(variables)
+	local wrappedVariables = {}
+	for k, v in pairs(DEFAULT_VARIABLES) do
+		wrappedVariables[k] = v
+	end
+
+	return setmetatable(wrappedVariables, { __index = variables })
+end
+
 --- @param state RatScratch.Graphics.impl.ShaderProcessState
 --- @param parent? RatScratch.Graphics.impl.ShaderProcessFile
 --- @param filename string
 --- @param variables? table<string, table | string | number>
+--- @param embed boolean
 --- @return string
-local function process(state, parent, filename, variables)
+local function process(state, parent, filename, variables, embed)
 	local currentFile = beginVisit(state, parent, filename)
 	if not currentFile then
 		return string.format('// file "%s" is recursively included', filename)
-	elseif state.include[filename] then
+	elseif state.include[filename] and not embed then
 		endVisit(state, currentFile)
 		return string.format('// file "%s" is included previously', filename)
 	end
 
 	local content, dependencies = readContent(state, currentFile)
+	if filename:match(TEMPLATE_FILENAME_PATTERN) then
+		local template, result = etlua.compile(content)
+		if not template then
+			local errorMessage = string.format(
+				"%s:%d: could not parse template `%s`: %s",
+				filename or "<root>",
+				currentFile.currentLineNumber or 1,
+				filename,
+				result
+			)
+
+			if state.options.safe then
+				table.insert(state.result.errors, errorMessage)
+			else
+				error(errorMessage)
+			end
+
+			endVisit(state, currentFile)
+			return string.format(
+				'// file "%s" is invalid template: %s',
+				filename,
+				result
+			)
+		end
+
+		local s, r = pcall(template, wrapVariables(variables))
+		if not s then
+			local errorMessage = string.format(
+				"%s:%d: could not process template `%s`: %s",
+				filename or "<root>",
+				currentFile.currentLineNumber or 1,
+				filename,
+				r
+			)
+
+			if state.options.safe then
+				table.insert(state.result.errors, errorMessage)
+			else
+				error(errorMessage)
+			end
+
+			endVisit(state, currentFile)
+			return string.format(
+				'// file "%s" is invalid template: %s',
+				filename,
+				result
+			)
+		else
+			content = r
+		end
+	end
+
 	local lines = {}
 	for line in content:gmatch(LINE_PATTERN) do
 		local trimmedLine = line:gsub(TRIMMED_LINE_PATTERN, "%1")
-
-		if
-			trimmedLine:match(TEMPLATE_INCLUDE_CAPTURE_PATTERN)
-			or trimmedLine:match(TEMPLATE_VARIABLE)
-		then
-			for templateFilename, key in
-				trimmedLine:gmatch(TEMPLATE_INCLUDE_CAPTURE_PATTERN)
-			do
-				local resolvedPath = Path.resolve(
-					filename,
-					templateFilename,
-					state.options.rootPath,
-					state.options.rootPaths
-				)
-
-				local templateVariables = variables and variables[key]
-
-				--- @cast templateVariables table
-				if type(templateVariables) ~= "table" then
-					local message = ("no variable with key %s"):format(key)
-					if state.options.safe then
-						table.insert(state.result.errors, message)
-						templateVariables = {}
-					else
-						error(message)
-					end
-				end
-
-				local variables
-				if #templateVariables == 0 and next(templateVariables) then
-					variables = { templateVariables }
-				else
-					variables = templateVariables
-				end
-
-				local content = {}
-				for i = 1, #variables do
-					local v = {}
-					for key, value in pairs(variables[i]) do
-						v[key] = value
-					end
-
-					v["COMMA"] = i < #variables and "," or ""
-					v["I"] = 1
-
-					local c = process(state, currentFile, resolvedPath, v)
-
-					table.insert(content, c)
-				end
-
-				trimmedLine = trimmedLine:gsub("^(/%*).*(/%*)$", "")
-				trimmedLine = trimmedLine:gsub(
-					TEMPLATE_INCLUDE_PATTERN,
-					table.concat(content, "")
-				)
-			end
-
-			if variables then
-				trimmedLine = trimmedLine:gsub(TEMPLATE_VARIABLE, function(key)
-					if
-						not variables[key]
-						or type(variables[key]) == "table"
-					then
-						local message = ("no variable with key %s"):format(key)
-						if state.options.safe then
-							table.insert(state.result.errors, message)
-							return ""
-						else
-							error(message)
-						end
-					end
-
-					return variables[key]
-				end)
-			end
-
-			trimmedLine = ("%s\n"):format(trimmedLine)
-			trimmedLine =
-				trimmedLine:gsub("^%s*(/%*%*%*)", ""):gsub("%*%*%*/%s*$", "")
-		end
 
 		for line in trimmedLine:gmatch(LINE_PATTERN) do
 			local trimmedLine = line:gsub(TRIMMED_LINE_PATTERN, "%1")
 			currentFile.currentLineNumber = currentFile.currentLineNumber + 1
 
 			local includeFilename = trimmedLine:match(INCLUDE_PATTERN)
+			local embedFilename = trimmedLine:match(EMBED_PATTERN)
 			local optionName, optionValue =
 				trimmedLine:match(PRAGMA_OPTION_PATTERN)
 
-			if includeFilename then
+			if includeFilename or embedFilename then
+				local childFilename = includeFilename or embedFilename
+
 				local resolvedPath = Path.resolve(
 					filename,
-					includeFilename,
+					childFilename,
 					state.options.rootPath,
 					state.options.rootPaths
 				)
 
 				table.insert(lines, string.format("// %s", line))
-				local includedContent =
-					process(state, currentFile, resolvedPath, variables)
-				local wrappedIncludeContent =
-					wrapIncludeContent(includedContent, resolvedPath)
+				local includedContent = process(
+					state,
+					currentFile,
+					resolvedPath,
+					variables,
+					not not embedFilename
+				)
+				local wrappedIncludeContent = includeFilename
+						and wrapIncludeContent(includedContent, resolvedPath)
+					or includedContent
 
 				table.insert(lines, wrappedIncludeContent)
-				table.insert(
-					lines,
-					string.format('// end "%s"', includeFilename)
-				)
+				table.insert(lines, string.format('// end "%s"', childFilename))
 
 				state.include[resolvedPath] = true
 			elseif optionName and optionValue then
