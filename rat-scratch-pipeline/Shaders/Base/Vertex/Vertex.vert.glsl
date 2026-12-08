@@ -9,11 +9,6 @@
 #include "@Generated/Pipeline/Material/Vertex.vert.glsl"
 #include "@Generated/Pipeline/Vertex/Vertex.vert.glsl"
 
-restrict readonly buffer rat_IndicesBuffer
-{
-	uint rat_Indices[];
-};
-
 restrict readonly buffer rat_DrawsBuffer
 {
 	RatScratchPipelineDraw rat_Draws[];

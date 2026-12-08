@@ -1,4 +1,6 @@
-restrict readonly buffer rat_$RAT_SCRATCH_BUFFER_NAME$Buffer
+<% for _, buffer in ipairs(buffers) do %>
+restrict readonly buffer rat_<%- buffer.name -%>Buffer
 {
-	$RAT_SCRATCH_SCALAR_TYPE$ rat_$RAT_SCRATCH_BUFFER_NAME$[];
+	<%- buffer.scalar -%> rat_<%- buffer.name -%>[];
 };
+<% end %>

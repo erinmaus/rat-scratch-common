@@ -13,6 +13,8 @@ struct RatScratchPipelineModelInstance
 
 struct RatScratchPipelineMeshInstance
 {
+	uint modelInstanceIndex;
+	uint meshIndex;
 	uint materialInstanceIndex;
 };
 
@@ -101,6 +103,8 @@ struct RatScratchPipelineCamera
 struct RatScratchPipelineScene
 {
 	uint tlasIndex;
+	uint tlasObjectIndicesIndex;
+	uint tlasInstanceIndexOffset;
 };
 
 struct RatScratchPipelineBLASInstance
@@ -110,6 +114,8 @@ struct RatScratchPipelineBLASInstance
 	uint indexOffset;
 	mat4 transform;
 };
+
+const uint RAT_SCRATCH_PIPELINE_BLAS_STATIC_MESH = 0;
 
 struct RatScratchPipelineDraw
 {

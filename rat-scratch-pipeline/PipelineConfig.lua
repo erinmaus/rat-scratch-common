@@ -227,13 +227,11 @@ end
 --- @return RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
 function PipelineConfig:_loadBaseVertexShader()
 	local variables = {
-		RAT_SCRATCH_VERTEX = { RAT_SCRATCH_VERTICES = {} },
-		RAT_SCRATCH_BUFFERS = {},
-		RAT_SCRATCH_GET_VERTEX_FUNCS = {},
-		RAT_SCRATCH_FUNCS_BY_PIPELINE = {
-			RAT_SCRATCH_GET_VERTEX_STATIC_FUNCS = {},
-			RAT_SCRATCH_GET_VERTEX_SKINNED_FUNCS = {},
+		vertex = {
+			attributes = {},
 		},
+
+		buffers = {},
 	}
 
 	for _, vertexBufferInfo in ipairs(self.vertexBuffers) do
@@ -242,62 +240,40 @@ function PipelineConfig:_loadBaseVertexShader()
 		local inputFormatInstance = vertexBufferInfo:getInputFormat()
 		local inputFormat = inputFormatInstance:getFormat()
 
-		table.insert(variables.RAT_SCRATCH_BUFFERS, {
-			RAT_SCRATCH_BUFFER_NAME = vertexBufferInfo:getBufferName(),
-			RAT_SCRATCH_SCALAR_TYPE = BufferFormat.getFormatShaderType(
+		table.insert(variables.buffers, {
+			name = vertexBufferInfo:getBufferName(),
+			scalar = BufferFormat.getFormatShaderType(
 				inputFormatInstance:getScalarType(inputFormat[1].name)
 			),
 		})
 
 		local role = self.vertexBufferToRole[vertexBufferInfo]
 		for i, attribute in ipairs(vertexFormat) do
-			table.insert(variables.RAT_SCRATCH_VERTEX.RAT_SCRATCH_VERTICES, {
-				RAT_SCRATCH_VERTEX_TYPE = vertexFormatInstance:getShaderType(
-					attribute.name
+			local attributeInfo = {
+				name = inputFormat[i].name,
+				field = attribute.name,
+				buffer = vertexBufferInfo:getBufferName(),
+				type = vertexFormatInstance:getShaderType(attribute.name),
+				scalar = BufferFormat.getFormatShaderType(
+					vertexFormatInstance:getScalarType(attribute.name)
 				),
-				RAT_SCRATCH_VERTEX_NAME = attribute.name,
-			})
-
-			local count, offset =
-				inputFormatInstance:getCountOffset(inputFormat[i].name)
-
-			local values = {}
-			for j = 1, count do
-				table.insert(values, {
-					RAT_SCRATCH_BUFFER_NAME = vertexBufferInfo:getBufferName(),
-					RAT_SCRATCH_BUFFER_OFFSET = j - 1,
-				})
-			end
-
-			table.insert(variables.RAT_SCRATCH_GET_VERTEX_FUNCS, {
-				RAT_SCRATCH_ROLE = inputFormat[i].name,
-				RAT_SCRATCH_ATTRIBUTE_NAME = attribute.name,
-				RAT_SCRATCH_COMPONENTS_COUNT = inputFormatInstance:getComponentCount(),
-				RAT_SCRATCH_ATTRIBUTE_OFFSET = offset - 1,
-				RAT_SCRATCH_ATTRIBUTE_TYPE = inputFormatInstance:getShaderType(
-					inputFormat[i].name
+				inputType = inputFormatInstance:getShaderType(
+					attribute.location
 				),
-				RAT_SCRATCH_TRANSFORM_FUNC = vertexBufferInfo:getUnpackTransform(
+				inputScalar = BufferFormat.getFormatShaderType(
+					inputFormatInstance:getScalarType(attribute.location)
+				),
+				stride = inputFormatInstance:getComponentCount(),
+				unpack = vertexBufferInfo:getUnpackTransform(
 					inputFormat[i].name
 				) or vertexFormatInstance:getShaderType(attribute.name),
-				RAT_SCRATCH_ATTRIBUTE_VALUES = values,
-			})
+				role = role,
+			}
 
-			if role == "static" then
-				table.insert(
-					variables.RAT_SCRATCH_FUNCS_BY_PIPELINE.RAT_SCRATCH_GET_VERTEX_STATIC_FUNCS,
-					{
-						RAT_SCRATCH_ROLE = inputFormat[i].name,
-					}
-				)
-			else
-				table.insert(
-					variables.RAT_SCRATCH_FUNCS_BY_PIPELINE.RAT_SCRATCH_GET_VERTEX_SKINNED_FUNCS,
-					{
-						RAT_SCRATCH_ROLE = inputFormat[i].name,
-					}
-				)
-			end
+			attributeInfo.count, attributeInfo.offset =
+				inputFormatInstance:getCountOffset(inputFormat[i].name)
+
+			table.insert(variables.vertex.attributes, attributeInfo)
 		end
 	end
 

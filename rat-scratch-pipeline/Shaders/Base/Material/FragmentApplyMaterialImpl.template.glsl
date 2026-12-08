@@ -1,12 +1,25 @@
-#define ratApplyFragmentMaterial ratApply$RAT_SCRATCH_MATERIAL$FragmentMaterialImpl
+void ratApplyNoneFragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
+								  inout RatScratchPipelineFragmentOutput fragmentOutput)
+{
+	// Nothing.
+}
 
-#include "$RAT_SCRATCH_FRAGMENT_SHADER_SOURCE$"
+<% for
+		i, material in ipairs(materials) do
+%>
+#define ratApplyFragmentMaterial ratApply<%-material.name - %> FragmentMaterialImpl
 
-void ratApply$RAT_SCRATCH_MATERIAL$FragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
+#include "<%- material.source.fragment -%>"
+
+void ratApply<%-material.name - %> FragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
 													inout RatScratchPipelineFragmentOutput fragmentOutput)
 {
-	ratApply$RAT_SCRATCH_PARENT_MATERIAL$FragmentMaterial(fragmentInput, fragmentOutput);
-	ratApply$RAT_SCRATCH_MATERIAL$FragmentMaterialImpl(fragmentInput, fragmentOutput);
+	ratApply<%-material.parent - %> FragmentMaterial(fragmentInput, fragmentOutput);
+	ratApply<%-material.name - %> FragmentMaterialImpl(fragmentInput, fragmentOutput);
 }
 
 #undef ratApplyFragmentMaterial
+
+<%
+	end
+%>

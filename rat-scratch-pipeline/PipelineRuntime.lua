@@ -212,9 +212,9 @@ end
 --- @private
 --- @param qualityPreset string
 function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
-	local variables = {
-		RAT_SCRATCH_PROPERTIES = {},
-		RAT_SCRATCH_FLAGS = {},
+	local config = {
+		properties = {},
+		flags = {},
 	}
 
 	for _, property in ipairs(self.properties) do
@@ -222,9 +222,9 @@ function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
 			self.currentProperties[qualityPreset][property:getKey()]
 
 		if property:getFormat() == "boolean" then
-			table.insert(variables.RAT_SCRATCH_FLAGS, {
-				RAT_SCRATCH_IDENTIFIER = property:getIdentifier(),
-				RAT_SCRATCH_VALUE = currentValue[1] and "true" or "false",
+			table.insert(config.flags, {
+				identifier = property:getIdentifier(),
+				value = currentValue[1],
 			})
 		else
 			local format = property:getFormat()
@@ -236,23 +236,21 @@ function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
 
 			local values = {}
 			for i = 1, componentCount do
-				table.insert(values, {
-					RAT_SCRATCH_SCALAR = scalarType,
-					RAT_SCRATCH_VALUE = currentValue[i] or 0,
-				})
+				table.insert(values, currentValue[i] or 0)
 			end
 
-			table.insert(variables.RAT_SCRATCH_PROPERTIES, {
-				RAT_SCRATCH_TYPE = shaderType,
-				RAT_SCRATCH_IDENTIFIER = property:getIdentifier(),
-				RAT_SCRATCH_VALUES = values,
+			table.insert(config.properties, {
+				type = shaderType,
+				identifier = property:getIdentifier(),
+				scalar = scalarType,
+				values = values,
 			})
 		end
 	end
 
 	local source, result = self:_preprocess(
 		"@Pipeline/Config/Config.template.glsl",
-		{ variables = variables }
+		{ variables = { config = config } }
 	)
 
 	local message = ShaderPreprocessor.validateResult(source, result)

@@ -1,9 +1,35 @@
 void ratGetStaticVertex(inout RatScratchPipelineVertex vertex, uint index)
 {
-	/*** $("@Pipeline/Base/Vertex/GetVertexInnerAttribute.template.glsl", $RAT_SCRATCH_GET_VERTEX_STATIC_FUNCS$) ***/
+	<% for
+			_, attribute in ipairs(vertex.attributes) do -
+	%>
+	<%
+		if attribute
+			.role == "static" then
+	%>
+	ratGet<%-attribute.name - %>(vertex, index);
+	<%
+		end
+	%>
+	<%
+		end -
+	%>
 }
 
 void ratGetSkinnedVertex(inout RatScratchPipelineVertex vertex, uint index)
 {
-	/*** $("@Pipeline/Base/Vertex/GetVertexInnerAttribute.template.glsl", $RAT_SCRATCH_GET_VERTEX_SKINNED_FUNCS$) ***/
+	<% for
+			_, attribute in ipairs(vertex.attributes) do -
+	%>
+	<%
+		if attribute
+			.role == "skinned" then
+	%>
+	ratGet<%-attribute.name - %>(vertex, index);
+	<%
+		end
+	%>
+	<%
+		end -
+	%>
 }

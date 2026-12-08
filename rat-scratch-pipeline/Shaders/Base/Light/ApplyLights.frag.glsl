@@ -14,6 +14,8 @@
 
 #include "@Pipeline/Common/Textures/Reflection.common.glsl"
 
+#include "@Pipeline/Raycast/Scene.common.glsl"
+
 uniform uvec2 rat_ScreenSize;
 
 void ratApplyLightsImplGetDimensionsCoordinate(vec3 position, uvec2 cellSizeInPixels, uint countPerCell,

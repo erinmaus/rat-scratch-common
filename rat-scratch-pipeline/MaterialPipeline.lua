@@ -620,45 +620,8 @@ function MaterialPipeline:_isAParentOfB(a, b)
 end
 
 --- @private
---- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @param materialInfo table
---- @param variables table
-function MaterialPipeline:_binMaterialVariables(
-	material,
-	variables,
-	materialInfo
-)
-	table.insert(variables.RAT_SCRATCH_MATERIALS, materialInfo)
-
-	local shader = material:getShader()
-	if shader:hasLightShader() then
-		table.insert(variables.RAT_SCRATCH_LIGHT_MATERIALS, materialInfo)
-	end
-
-	if shader:hasVertexShader() then
-		table.insert(variables.RAT_SCRATCH_VERTEX_MATERIALS, materialInfo)
-	end
-
-	if shader:hasFragmentShader() then
-		table.insert(variables.RAT_SCRATCH_FRAGMENT_MATERIALS, materialInfo)
-	end
-end
-
-local function _newMaterialVariables()
-	return {
-		RAT_SCRATCH_MATERIALS = {},
-		RAT_SCRATCH_LIGHT_MATERIALS = {},
-		RAT_SCRATCH_VERTEX_MATERIALS = {},
-		RAT_SCRATCH_FRAGMENT_MATERIALS = {},
-	}
-end
-
---- @private
 function MaterialPipeline:_getMaterialVariables()
-	local forwardVariables = _newMaterialVariables()
-	local deferredVariables = _newMaterialVariables()
-	local depthDiscardVariables = _newMaterialVariables()
-	local depthVariables = _newMaterialVariables()
+	local materials = { stride = self.maxMaterialComponents }
 
 	--- @type RatScratch.Pipeline.Graphics3D.PipelineMaterial[]
 	local sortedMaterials = {}
@@ -675,28 +638,27 @@ function MaterialPipeline:_getMaterialVariables()
 		local shader = material:getShader()
 		local baseOffset = self:_getMaterialComponentIndex(material)
 		local materialInfo = {
-			RAT_SCRATCH_MATERIAL = material:getName(),
-			RAT_SCRATCH_PARENT_MATERIAL = material:getParentName() or "None",
-			RAT_SCRATCH_MATERIAL_DEFINITION_INDEX = i - 1,
-			RAT_SCRATCH_MATERIAL_PROPERTIES_STRIDE = self.maxMaterialComponents,
-			RAT_SCRATCH_BASE_OFFSET = baseOffset - 1,
-			RAT_SCRATCH_INT_PROPERTIES = {},
-			RAT_SCRATCH_FLOAT_PROPERTIES = {},
-			RAT_SCRATCH_PROPERTIES = {},
-			RAT_SCRATCH_VERTEX_SHADER_SOURCE = shader:hasVertexShader()
-					and shader:getVertexShaderSource()
-				or nil,
-			RAT_SCRATCH_FRAGMENT_SHADER_SOURCE = shader:hasFragmentShader()
-					and shader:getFragmentShaderSource()
-				or nil,
-			RAT_SCRATCH_DEPTH_SHADER_SOURCE = (
-				shader:hasFragmentShader() and shader:getDepthShaderSource()
-			)
-				or (shader:hasFragmentShader() and shader:getFragmentShaderSource())
-				or nil,
-			RAT_SCRATCH_LIGHT_SHADER_SOURCE = shader:hasLightShader()
-					and shader:getLightShaderSource()
-				or nil,
+			name = material:getName(),
+			parent = material:getParentName() or "None",
+			offset = baseOffset,
+			fields = {},
+			source = {
+				vertex = shader:hasVertexShader()
+						and shader:getVertexShaderSource()
+					or nil,
+
+				fragment = shader:hasFragmentShader()
+						and shader:getFragmentShaderSource()
+					or nil,
+
+				depth = shader:hasDepthShader()
+						and shader:getDepthShaderSource()
+					or nil,
+
+				light = shader:hasLightShader()
+						and shader:getLightShaderSource()
+					or nil,
+			},
 		}
 
 		local formatInstance = material:getFormat()
@@ -707,83 +669,28 @@ function MaterialPipeline:_getMaterialVariables()
 			local scalarFormat = formatInstance:getScalarType(attributeLocation)
 
 			local propertyInfo = {
-				RAT_SCRATCH_TYPE = shaderType,
-				RAT_SCRATCH_MATERIAL_PROPERTY = attributeName,
-				RAT_SCRATCH_COMPONENTS = {},
+				type = shaderType,
+				name = attributeName,
 			}
 
-			local count, offset
 			if BufferFormat.isFormatScalarFloat(scalarFormat) then
-				count, offset =
+				propertyInfo.count, propertyInfo.offset =
 					material:getFloatFormat():getCountOffset(attributeLocation)
+				propertyInfo.isFloat, propertyInfo.isInteger = true, false
 			elseif BufferFormat.isFormatScalarInteger(scalarFormat) then
-				count, offset = material
+				propertyInfo.count, propertyInfo.offset = material
 					:getIntegerFormat()
 					:getCountOffset(attributeLocation)
+				propertyInfo.isFloat, propertyInfo.isInteger = false, true
 			end
 
-			if count and offset then
-				for j = 1, count do
-					local componentInfo = {
-						RAT_SCRATCH_SCALAR_TYPE = BufferFormat.getFormatShaderType(
-							scalarFormat
-						),
-						RAT_SCRATCH_BUFFER_OFFSET = (offset - 1) + (j - 1),
-					}
-
-					table.insert(
-						propertyInfo.RAT_SCRATCH_COMPONENTS,
-						componentInfo
-					)
-				end
-
-				if BufferFormat.isFormatScalarFloat(scalarFormat) then
-					table.insert(
-						materialInfo.RAT_SCRATCH_FLOAT_PROPERTIES,
-						propertyInfo
-					)
-				elseif BufferFormat.isFormatScalarInteger(scalarFormat) then
-					table.insert(
-						materialInfo.RAT_SCRATCH_INT_PROPERTIES,
-						propertyInfo
-					)
-				end
-			end
-			table.insert(materialInfo.RAT_SCRATCH_PROPERTIES, propertyInfo)
+			table.insert(materialInfo.fields, propertyInfo)
 		end
 
-		if material:getIsDeferredCompatible() then
-			self:_binMaterialVariables(
-				material,
-				deferredVariables,
-				materialInfo
-			)
-
-			local v = material:hasFeature("discard") and depthDiscardVariables
-				or depthVariables
-
-			if material:getShader():hasDepthShader() then
-				local depthMaterialInfo = Table.deepClone(materialInfo)
-				depthMaterialInfo.RAT_SCRATCH_VERTEX_SHADER_SOURCE =
-					depthMaterialInfo.RAT_SCRATCH_DEPTH_SHADER_SOURCE
-				self:_binMaterialVariables(material, v, depthMaterialInfo)
-			else
-				self:_binMaterialVariables(material, v, materialInfo)
-			end
-		end
-
-		if material:getIsForwardCompatible() then
-			self:_binMaterialVariables(material, forwardVariables, materialInfo)
-		end
+		table.insert(materials, materialInfo)
 	end
 
-	return {
-		deferred = deferredVariables,
-		forward = forwardVariables,
-		oitForward = forwardVariables,
-		depth = depthVariables,
-		depthDiscard = depthDiscardVariables,
-	}
+	return { materials = materials }
 end
 
 --- @private
@@ -1144,20 +1051,13 @@ function MaterialPipeline:_buildVirtualShaders()
 	self.virtualShaders = {
 		deferred = self:_rebuildMaterialTemplateShadersPass(
 			baseConfig,
-			variables.deferred
+			variables
 		),
 		forward = self:_rebuildMaterialTemplateShadersPass(
 			baseConfig,
-			variables.forward
+			variables
 		),
-		depth = self:_rebuildMaterialTemplateShadersPass(
-			baseConfig,
-			variables.depth
-		),
-		depthDiscard = self:_rebuildMaterialTemplateShadersPass(
-			baseConfig,
-			variables.depthDiscard
-		),
+		depth = self:_rebuildMaterialTemplateShadersPass(baseConfig, variables),
 	}
 end
 

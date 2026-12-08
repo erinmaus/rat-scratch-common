@@ -1,4 +1,13 @@
 struct RatScratchPipelineVertex
 {
-	/*** $("@Pipeline/Base/Vertex/StructVertexAttribute.template.glsl", $RAT_SCRATCH_VERTICES$) ***/
+	<% for
+			_, attribute in ipairs(vertex.attributes) do
+	%>
+	<%
+		-attribute.type -
+	%>
+	<%-attribute.field - %>;
+	<%
+		end
+	%>
 };
