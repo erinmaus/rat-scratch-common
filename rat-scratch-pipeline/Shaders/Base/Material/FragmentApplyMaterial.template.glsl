@@ -6,14 +6,10 @@ void ratFragmentApplyMaterial(in RatScratchPipelineFragmentInput fragmentInput,
 
 	switch (materialDefinitionIndex)
 	{
-		<% for
-				i, material in ipairs(materials) do
-		%>
-	case RAT_SCRATCH_MATERIAL_TYPE_<%-material.name - %>:
-		ratApply<%-material.name - %> FragmentMaterial(fragmentInput, fragmentOutput);
+<% for i, material in ipairs(materials) do %>
+	case RAT_SCRATCH_MATERIAL_TYPE_<%-material.name -%>:
+		ratApply<%-material.name -%>FragmentMaterial(fragmentInput, fragmentOutput);
 		break;
 	}
-	<%
-		end
-	%>
+<% end %>
 }

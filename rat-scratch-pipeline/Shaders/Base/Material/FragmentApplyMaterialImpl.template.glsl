@@ -4,22 +4,18 @@ void ratApplyNoneFragmentMaterial(in RatScratchPipelineFragmentInput fragmentInp
 	// Nothing.
 }
 
-<% for
-		i, material in ipairs(materials) do
-%>
-#define ratApplyFragmentMaterial ratApply<%-material.name - %> FragmentMaterialImpl
+<% for i, material in ipairs(materials) do %>
+#define ratApplyFragmentMaterial ratApply<%- material.name -%>FragmentMaterialImpl
 
 #include "<%- material.source.fragment -%>"
 
-void ratApply<%-material.name - %> FragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
+void ratApply<%- material.name -%>FragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
 													inout RatScratchPipelineFragmentOutput fragmentOutput)
 {
-	ratApply<%-material.parent - %> FragmentMaterial(fragmentInput, fragmentOutput);
-	ratApply<%-material.name - %> FragmentMaterialImpl(fragmentInput, fragmentOutput);
+	ratApply<%- material.parent -%>FragmentMaterial(fragmentInput, fragmentOutput);
+	ratApply<%- material.name -%>FragmentMaterialImpl(fragmentInput, fragmentOutput);
 }
 
 #undef ratApplyFragmentMaterial
 
-<%
-	end
-%>
+<% end %>
