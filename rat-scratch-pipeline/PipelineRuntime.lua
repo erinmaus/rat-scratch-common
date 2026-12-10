@@ -401,6 +401,25 @@ do
 	--- @param filename string
 	--- @param qualityPreset? string
 	--- @param options? RatScratch.Graphics.ShaderPreprocessOptions
+	--- @return love.Shader
+	function PipelineRuntime:loadComputeShaderSync(
+		filename,
+		qualityPreset,
+		options
+	)
+		local resultOptions = _getMergedOptions(
+			options,
+			PipelineRuntime._getDefaultShaderOptions(
+				self.virtualPaths[qualityPreset or self.defaultQualityPreset]
+			)
+		)
+
+		return ShaderPreprocessor.newComputeShader(filename, resultOptions)
+	end
+
+	--- @param filename string
+	--- @param qualityPreset? string
+	--- @param options? RatScratch.Graphics.ShaderPreprocessOptions
 	--- @return RatScratch.Resource.Resource<love.Shader>
 	function PipelineRuntime:loadComputeShader(filename, qualityPreset, options)
 		local resultOptions = _getMergedOptions(
@@ -444,6 +463,31 @@ do
 				vertexFilename = vertexFilename,
 				options = resultOptions,
 			})
+		)
+	end
+
+	--- @param pixelFilename string
+	--- @param vertexFilename? string
+	--- @param qualityPreset? string
+	--- @param options? RatScratch.Graphics.ShaderPreprocessOptions
+	--- @return love.Shader
+	function PipelineRuntime:loadShaderSync(
+		pixelFilename,
+		vertexFilename,
+		qualityPreset,
+		options
+	)
+		local resultOptions = _getMergedOptions(
+			options,
+			PipelineRuntime._getDefaultShaderOptions(
+				self.virtualPaths[qualityPreset or self.defaultQualityPreset]
+			)
+		)
+
+		return ShaderPreprocessor.newPixelShader(
+			pixelFilename,
+			vertexFilename,
+			resultOptions
 		)
 	end
 end
