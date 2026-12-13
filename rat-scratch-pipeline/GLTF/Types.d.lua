@@ -1,6 +1,8 @@
 --- @meta
 
---- @class RatScratch.Pipeline.GLTF.RAT_pipeline_extra : RatScratch.Pipeline.PipelineDefinition
+--- @class RatScratch.Pipeline.GLTF.RAT_pipeline_extra
+--- @field pipeline RatScratch.Pipeline.PipelineDefinitionConfig
+--- @field mesh RatScratch.Pipeline.PipelineDefinitionMeshConfig
 local RATPipelineExtra = {}
 
 --- @class RatScratch.Pipeline.GLTF.RAT_mesh_primitive_meshlets

@@ -14,22 +14,22 @@ local ShaderFragmentResourceType =
 	require("rat-scratch-pipeline.ShaderFragmentResourceType")
 
 --- @class RatScratch.Pipeline.PipelineConfig : RatScratch.Common.BaseObject
---- @overload fun(definition: RatScratch.Pipeline.PipelineDefinitionConfig): RatScratch.Pipeline.PipelineConfig
+--- @overload fun(definition: RatScratch.Pipeline.PipelineDefinition): RatScratch.Pipeline.PipelineConfig
 --- @field private vertexBuffers RatScratch.Pipeline.VertexBufferInfo[]
 --- @field private vertexBufferByRole table<RatScratch.Pipeline.PipelineDefinitionVertexBufferRole, RatScratch.Pipeline.VertexBufferInfo[]>
 --- @field private vertexBufferToRole table<RatScratch.Pipeline.VertexBufferInfo, RatScratch.Pipeline.PipelineDefinitionVertexBufferRole>
 --- @field private indexFormat RatScratch.Pipeline.IndexBufferInfo
 --- @field private meshletFormat RatScratch.Pipeline.MeshletFormat
---- @field private definition RatScratch.Pipeline.PipelineDefinitionConfig
+--- @field private definition RatScratch.Pipeline.PipelineDefinition
 --- @field private virtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 local PipelineConfig = Object()
 
---- @param definition RatScratch.Pipeline.PipelineDefinitionConfig
+--- @param definition RatScratch.Pipeline.PipelineDefinition
 function PipelineConfig:new(definition)
 	assert(
-		RatScratchModule.isCompatible(PATH, definition.version),
+		RatScratchModule.isCompatible(PATH, definition.pipeline.version),
 		"pipeline config version %s might be incompatible with Rat Scratch Pipeline module version %s",
-		definition.version,
+		definition.pipeline.version,
 		RatScratchModule.getSelfVersion(PATH) or "???"
 	)
 
@@ -37,7 +37,7 @@ function PipelineConfig:new(definition)
 	self.vertexBufferByRole = {}
 	self.vertexBufferToRole = {}
 
-	for _, vertexBuffer in ipairs(definition.vertexBuffers) do
+	for _, vertexBuffer in ipairs(definition.mesh.vertexBuffers) do
 		for _, otherVertexBuffer in ipairs(self.vertexBuffers) do
 			for _, attribute in ipairs(vertexBuffer.format) do
 				assert(
@@ -64,8 +64,8 @@ function PipelineConfig:new(definition)
 		self.vertexBufferToRole[buffer] = vertexBuffer.role
 	end
 
-	self.indexFormat = IndexBufferInfo(definition.indexBuffer)
-	self.meshletFormat = MeshletFormat(definition.meshletFormat)
+	self.indexFormat = IndexBufferInfo(definition.mesh.indexBuffer)
+	self.meshletFormat = MeshletFormat(definition.mesh.meshletFormat)
 
 	self.virtualShaders = {
 		["generated:/Pipeline/Vertex/Vertex.vert.glsl"] = self:_loadBaseVertexShader(),
@@ -108,9 +108,9 @@ function PipelineConfig:getIndexFormat()
 	return self.indexFormat
 end
 
---- @return RatScratch.Pipeline.PipelineDefinitionConfig
+--- @return RatScratch.Pipeline.PipelineDefinition
 function PipelineConfig:serialize()
-	return { pipeline = Table.deepClone(self.definition) }
+	return Table.deepClone(self.definition)
 end
 
 --- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
@@ -121,7 +121,9 @@ end
 --- @param other RatScratch.Pipeline.PipelineConfig
 --- @return boolean
 function PipelineConfig:isMatch(other)
-	if self.definition.version ~= other.definition.version then
+	if
+		self.definition.pipeline.version ~= other.definition.pipeline.version
+	then
 		return false
 	end
 
@@ -220,7 +222,7 @@ function PipelineConfig.loadDefault()
 	--- @type RatScratch.Pipeline.PipelineDefinition
 	local defaultConfigJson = json.decode(defaultConfigData)
 
-	return PipelineConfig(defaultConfigJson.pipeline)
+	return PipelineConfig(defaultConfigJson)
 end
 
 --- @private
