@@ -31,6 +31,7 @@ function Material:new()
 	self.alphaMode = "opaque"
 end
 
+--- @return number, number, number, number
 function Material:getColor()
 	return Table.unpack(self.color, 1, 4)
 end

@@ -605,7 +605,7 @@ function World:_updateObjectHandleMaterials(objectHandle)
 				local meshPointer =
 					PipelineModelMeshPointer.newModelMeshPointer(resource, i)
 				local materialInstance =
-					objectHandle:getMeshMaterial(meshPointer)
+					objectHandle:getModelMeshMaterial(meshPointer)
 				local index =
 					materialPipeline:getMaterialInstanceIndex(materialInstance)
 				modelInstances:setMaterial(resource, i, index)

@@ -55,7 +55,7 @@ local json = require("lib.json")
 --- @field private materialsByName table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterial>
 --- @field private materialsDirty boolean
 --- @field private materialsByIndex RatScratch.Pipeline.Graphics3D.PipelineMaterial[]
---- @field private materialsToIndex table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
+--- @field private materialToIndex table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
 --- @field private materialInstances table<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance, { setEventID: integer, modifyEventID: integer }>
 --- @field private materialInstancesByIndex RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance[]
 --- @field private materialInstancesBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
@@ -238,6 +238,7 @@ function MaterialPipeline:new(pipelineRuntime)
 	self:addTexture(self.defaultImageData.fluorescence, 16)
 end
 
+--- @param name RatScratch.Pipeline.MaterialPipeline.StandardPBRTextureName
 function MaterialPipeline:getDefaultPBRTexture(name)
 	return self.defaultImageData[name]
 end
@@ -631,7 +632,15 @@ function MaterialPipeline:_getMaterialVariables()
 	end
 
 	Table.sort(sortedMaterials, 1, #sortedMaterials, function(a, b)
-		return self:_isAParentOfB(a, b)
+		if a == b then
+			return 0
+		end
+
+		if self:_isAParentOfB(a, b) then
+			return -1
+		end
+
+		return 1
 	end)
 
 	for i, material in ipairs(sortedMaterials) do
@@ -641,6 +650,7 @@ function MaterialPipeline:_getMaterialVariables()
 			name = material:getName(),
 			parent = material:getParentName() or "None",
 			offset = baseOffset,
+			id = self.materialToIndex[material],
 			fields = {},
 			source = {
 				vertex = shader:hasVertexShader()

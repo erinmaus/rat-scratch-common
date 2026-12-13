@@ -952,8 +952,8 @@ function ObjectHandle:unsetModelMeshMaterial(mesh)
 end
 
 --- @param mesh RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineMesh>
---- @return RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance?
-function ObjectHandle:getMeshMaterial(mesh)
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
+function ObjectHandle:getModelMeshMaterial(mesh)
 	return self.overrideMaterials[mesh] or self.defaultMaterials[mesh]
 end
 
