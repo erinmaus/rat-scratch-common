@@ -2,6 +2,35 @@
 #include "@Pipeline/Common/Types/Fragment.common.glsl"
 #include "@Pipeline/Common/Types/Lights.common.glsl"
 
+float ratPBRDistributionGGX(float NdotH, float alpha)
+{
+	float alphaSquared = alpha * alpha;
+	float NdotHSquared = NdotH * NdotH;
+
+	float numerator = alphaSquared;
+	float denominator = NdotHSquared * (alphaSquared - 1.0) + 1.0;
+	denominator = RAT_SCRATCH_PI * denominator * denominator;
+
+	return numerator / max(denominator, RAT_SCRATCH_EPSILON);
+}
+
+float ratPBRSmithJointShadowMaskImplTerm(float Ndot, float Hdot, float alphaSquared)
+{
+	float numerator = 2 * abs(Ndot) * step(0.0, Hdot * Ndot);
+	float denominator = abs(Ndot) + sqrt(alphaSquared + (1 - alphaSquared) * (Ndot * Ndot));
+	float result = numerator / max(denominator, RAT_SCRATCH_EPSILON);
+
+	return result;
+}
+
+float ratPBRSmithJointShadowMask(float NdotL, float NdotV, float HdotL, float HdotV, float alpha)
+{
+	float alphaSquared = alpha * alpha;
+	float leftTerm = ratPBRSmithJointShadowMaskImplTerm(NdotL, HdotL, alphaSquared);
+	float rightTerm = ratPBRSmithJointShadowMaskImplTerm(NdotV, HdotV, alphaSquared);
+	return leftTerm * rightTerm;
+}
+
 float ratPBRDistributionGGX(vec3 N, vec3 H, float roughness)
 {
 	float a = roughness * roughness;
@@ -37,9 +66,14 @@ float ratPBRGeometrySmith(vec3 N, vec3 V, vec3 L, float roughness)
 	return ggx1 * ggx2;
 }
 
+float ratPBRFresnelSchlick(float cosTheta, float F0)
+{
+	return F0 + (1.0 - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+}
+
 vec3 ratPBRFresnelSchlick(float cosTheta, vec3 F0)
 {
-	return F0 + (vec3(1.0) - F0) * pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0);
+	return F0 + (vec3(1.0) - F0) * vec3(pow(clamp(1.0 - cosTheta, 0.0, 1.0), 5.0));
 }
 
 vec3 ratPBRFresnelSchlick(float cosTheta, vec3 F0, float roughness)

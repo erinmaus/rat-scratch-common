@@ -39,14 +39,14 @@
       "property": "bitangent",
       "unpackedFormat": "floatvec3",
       "packedFormat": "rg16f",
-      "value": [1, 0, 0],
+      "value": [0, 1, 0],
       "transform": {
         "to": "packNormal2",
         "from": "unpackNormal2"
       }
     },
     {
-      "property": "fluoresence",
+      "property": "fluorescence",
       "unpackedFormat": "floatvec4",
       "packedFormat": "uint32vec2",
       "value": [0, 0, 0],
@@ -64,6 +64,11 @@
         "to": "packHalf2x16",
         "from": "unpackHalf2x16"
       }
+    },
+    {
+      "property": "occlusion",
+      "format": "float",
+      "value": [1]
     },
     {
       "property": "transmission",
@@ -104,7 +109,7 @@
     {
       "property": "iridescenceThickness",
       "format": "float",
-      "value": [100]
+      "value": [400]
     },
     {
       "property": "ior",
@@ -130,6 +135,7 @@
       "property": "attenuationColor",
       "unpackedFormat": "floatvec4",
       "packedFormat": "uint32",
+      "value": [1, 1, 1],
       "transform": {
         "to": "packUnorm4x8",
         "from": "unpackUnorm4x8"
@@ -144,6 +150,7 @@
       "property": "diffuseTransmissionColor",
       "unpackedFormat": "floatvec4",
       "packedFormat": "uint32",
+      "value": [1, 1, 1],
       "transform": {
         "to": "packUnorm4x8",
         "from": "unpackUnorm4x8"
@@ -163,18 +170,19 @@
       "property": "clearcoatNormal",
       "unpackedFormat": "floatvec3",
       "packedFormat": "rg16f",
+      "value": [0, 0, 1],
       "transform": {
         "to": "packNormal2",
         "from": "unpackNormal2"
       }
     },
     {
-      "anisotropy": "anisotropy",
+      "property": "anisotropy",
       "format": "float",
       "value": [0]
     },
     {
-      "anisotropy": "anisotropyDirection",
+      "property": "anisotropyDirection",
       "format": "floatvec2",
       "value": [1.0, 0.0]
     }

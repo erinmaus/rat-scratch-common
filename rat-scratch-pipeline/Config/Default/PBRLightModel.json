@@ -1,0 +1,9 @@
+{
+  "model": {
+    "name": "PBR",
+    "shader": {
+      "raster": "@Pipeline/LightModels/EvaluateRaster.template.glsl",
+      "ray": "@Pipeline/LightModels/EvaluateRay.template.glsl"
+    }
+  }
+}
