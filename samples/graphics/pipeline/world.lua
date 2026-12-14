@@ -21,6 +21,8 @@ local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local IndirectDraw = require("rat-scratch-pipeline").IndirectDraw
 local RenderBuffer = require("rat-scratch-pipeline").RenderBuffer
 local DepthRendererPass = require("rat-scratch-pipeline").DepthRendererPass
+local VisibilityRenderPass =
+	require("rat-scratch-pipeline.VisibilityRendererPass")
 local BLASInstance = require("rat-scratch-graphics").BLASInstance
 local BLASInstanceBVH = require("rat-scratch-graphics").BLASInstanceBVH
 local AccelerationStructure =
@@ -261,24 +263,33 @@ function demo.load()
 		FilteredCullResult.OPAQUE_PASS_INDIRECT_BUFFER_INDEX,
 		SortedCullResult.SORT_SIGN_OPAQUE
 	)
+	demo.maskSortedCullResult = SortedCullResult(
+		demo.filteredCullResult,
+		FilteredCullResult.MASK_PASS_INDIRECT_BUFFER_INDEX,
+		SortedCullResult.SORT_SIGN_MASK
+	)
 
 	local colorPointer = demo.renderBuffer:newCanvasPointer(1)
-	local depthPointer = demo.renderBuffer:newDepthCanvasPointer()
 
-	demo.depthRenderPass = DepthRendererPass()
-	demo.depthRenderPass:setRenderBufferOverride(colorPointer, depthPointer)
-	demo.depthRenderPass:setCullResult(demo.opaqueSortedCullResult)
-	demo.depthRenderPass:attach(
+	demo.visibilityRenderPass = VisibilityRenderPass()
+	demo.visibilityRenderPass:setCullResults(
+		demo.opaqueSortedCullResult,
+		demo.maskSortedCullResult
+	)
+	demo.visibilityRenderPass:attach(
 		demo.runtime:getDefaultQualityPreset(),
 		demo.world,
 		demo.scene
 	)
 
+	local visibilityDepthPointer =
+		demo.visibilityRenderPass:getRenderBuffer():newDepthCanvasPointer()
+
 	demo.opaqueForwardRenderPass = ForwardRendererPass()
 	demo.opaqueForwardRenderPass:setIsOpaque(false)
 	demo.opaqueForwardRenderPass:setRenderBufferOverride(
 		colorPointer,
-		depthPointer
+		visibilityDepthPointer
 	)
 	demo.opaqueForwardRenderPass:addDependency(demo.shadowRenderPass)
 	demo.opaqueForwardRenderPass:setCullResult(demo.opaqueSortedCullResult)
@@ -291,13 +302,13 @@ function demo.load()
 	demo.blendForwardRenderPass = OITForwardRendererPass()
 	demo.blendForwardRenderPass:setRenderBufferOverride(
 		colorPointer,
-		depthPointer
+		visibilityDepthPointer
 	)
 	demo.blendForwardRenderPass:addDependency(demo.shadowRenderPass)
 	demo.blendForwardRenderPass:setCullResult(demo.blendSortedCullResult)
 	demo.blendForwardRenderPass:setRenderBufferOverride(
 		colorPointer,
-		depthPointer
+		visibilityDepthPointer
 	)
 	--demo.blendForwardRenderPass:addDependency(demo.reflectionRenderPass)
 	demo.blendForwardRenderPass:attach(
@@ -685,8 +696,6 @@ function demo.draw()
 	)
 	demo.renderer:draw(demo.shadowRenderPass)
 
-	demo.renderer:draw(demo.depthRenderPass)
-
 	-- demo.renderer:cull(
 	-- 	demo.runtime:getDefaultQualityPreset(),
 	-- 	demo.scene,
@@ -714,6 +723,7 @@ function demo.draw()
 		demo.scene,
 		demo.opaqueSortedCullResult
 	)
+	demo.renderer:draw(demo.visibilityRenderPass)
 	demo.renderer:draw(demo.opaqueForwardRenderPass)
 	demo.renderer:draw(demo.blendForwardRenderPass)
 	love.graphics.pop()

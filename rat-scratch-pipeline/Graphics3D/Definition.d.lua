@@ -56,7 +56,6 @@ local PipelineMaterialDefinition = {}
 --- @field public vertex? string
 --- @field public fragment? string
 --- @field public light? string
---- @field public depth? string
 local PipelineMaterialDefinitionShaderSource = {}
 
 --- @alias RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionUniformFormat RatScratch.Graphics.Graphics3D.BufferAttributeFormat | "texture"

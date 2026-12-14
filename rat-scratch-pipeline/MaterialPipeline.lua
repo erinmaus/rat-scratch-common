@@ -33,6 +33,7 @@ local json = require("lib.json")
 --- | "forward"
 --- | "depth"
 --- | "shadow"
+--- | "visibility"
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShaderTechnique
 --- | "blend"
@@ -45,7 +46,7 @@ local json = require("lib.json")
 
 --- @class RatScratch.Pipeline.MaterialPipeline : RatScratch.Pipeline.impl.Pipeline
 --- @field private shaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, table<RatScratch.Pipeline.MaterialPipeline.ShaderTechnique, table<RatScratch.Pipeline.MaterialPipeline.ShaderType, RatScratch.Resource.Resource<love.Shader>>>>>
---- @field private virtualShaders table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>>
+--- @field private virtualShaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>>
 --- @field private virtualShadersDirty boolean
 --- @field private stagingMaterialData love.ByteData
 --- @field private maxMaterialIntegerComponents integer
@@ -661,10 +662,6 @@ function MaterialPipeline:_getMaterialVariables()
 						and shader:getFragmentShaderSource()
 					or nil,
 
-				depth = shader:hasDepthShader()
-						and shader:getDepthShaderSource()
-					or nil,
-
 				light = shader:hasLightShader()
 						and shader:getLightShaderSource()
 					or nil,
@@ -784,6 +781,53 @@ function MaterialPipeline:_rebuildMaterialTemplateShadersPass(
 		["generated:/Pipeline/Light/Lights.common.glsl"] = self:_rebuildMaterialTemplateShader(
 			"@Pipeline/Base/Light/Lights.template.glsl",
 			config
+		),
+	}
+
+	local other = self:getPipelineConfig():getVirtualShaders()
+	for filename, source in pairs(other) do
+		result[filename] = source
+	end
+
+	return result
+end
+
+--- @private
+--- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @param variables table
+--- @param fragmentVariables table
+--- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+function MaterialPipeline:_rebuildVisibilityTemplateShadersPass(
+	baseConfig,
+	variables,
+	fragmentVariables
+)
+	local variablesConfig = {
+		rootPath = baseConfig.rootPath,
+		rootPaths = baseConfig.rootPaths,
+		variables = variables,
+		dependencies = true,
+	}
+
+	local fragmentConfig = {
+		rootPath = baseConfig.rootPath,
+		rootPaths = baseConfig.rootPaths,
+		variables = fragmentVariables,
+		dependencies = true,
+	}
+
+	local result = {
+		["generated:/Pipeline/Material/Properties.common.glsl"] = self:_rebuildMaterialTemplateShader(
+			"@Pipeline/Base/Material/Properties.template.glsl",
+			variablesConfig
+		),
+		["generated:/Pipeline/Material/Vertex.vert.glsl"] = self:_rebuildMaterialTemplateShader(
+			"@Pipeline/Base/Material/Vertex.template.glsl",
+			variablesConfig
+		),
+		["generated:/Pipeline/Material/Fragment.common.glsl"] = self:_rebuildMaterialTemplateShader(
+			"@Pipeline/Base/Material/Fragment.template.glsl",
+			fragmentConfig
 		),
 	}
 
@@ -945,14 +989,21 @@ function MaterialPipeline:_rebuildShadowDepthShaders(
 	}
 end
 
+local VISIBILITY_PATHS_BY_TECHNIQUE = {
+	opaque = "@Pipeline/Base/Visibility/Technique/Opaque.frag.glsl",
+	mask = "@Pipeline/Base/Visibility/Technique/Mask.frag.glsl",
+}
+
 --- @private
 --- @param qualityPreset string
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
 --- @param virtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
-function MaterialPipeline:_rebuildShadowDepthDiscardShaders(
+--- @param technique RatScratch.Pipeline.MaterialPipeline.ShaderTechnique
+function MaterialPipeline:_rebuildVisibilityShaders(
 	qualityPreset,
 	baseConfig,
-	virtualPaths
+	virtualPaths,
+	technique
 )
 	--- @type RatScratch.Graphics.ShaderPreprocessOptions
 	local config = {
@@ -963,7 +1014,7 @@ function MaterialPipeline:_rebuildShadowDepthDiscardShaders(
 
 	return {
 		draw = self:getPipelineRuntime():loadShader(
-			"@Pipeline/Base/Shadow/DepthDiscard.frag.glsl",
+			VISIBILITY_PATHS_BY_TECHNIQUE[technique],
 			"@Pipeline/Base/Vertex/Vertex.vert.glsl",
 			qualityPreset,
 			config
@@ -1032,6 +1083,20 @@ function MaterialPipeline:_rebuildShaders(qualityPreset, baseConfig)
 				"mask"
 			),
 		},
+		visibility = {
+			opaque = self:_rebuildVisibilityShaders(
+				qualityPreset,
+				baseConfig,
+				self:_getVirtualPaths(self.virtualShaders.visibilityOpaque),
+				"opaque"
+			),
+			mask = self:_rebuildVisibilityShaders(
+				qualityPreset,
+				baseConfig,
+				self:_getVirtualPaths(self.virtualShaders.visibilityMask),
+				"mask"
+			),
+		},
 	}
 end
 
@@ -1057,6 +1122,9 @@ end
 function MaterialPipeline:_buildVirtualShaders()
 	local variables = self:_getMaterialVariables()
 	local baseConfig = self:_getShaderPreprocessorBaseConfig()
+	local emptyMaterialVariables = {
+		materials = { stride = self.maxMaterialComponents },
+	}
 
 	self.virtualShaders = {
 		deferred = self:_rebuildMaterialTemplateShadersPass(
@@ -1068,6 +1136,16 @@ function MaterialPipeline:_buildVirtualShaders()
 			variables
 		),
 		depth = self:_rebuildMaterialTemplateShadersPass(baseConfig, variables),
+		visibilityOpaque = self:_rebuildVisibilityTemplateShadersPass(
+			baseConfig,
+			variables,
+			emptyMaterialVariables
+		),
+		visibilityMask = self:_rebuildVisibilityTemplateShadersPass(
+			baseConfig,
+			variables,
+			variables
+		),
 	}
 end
 

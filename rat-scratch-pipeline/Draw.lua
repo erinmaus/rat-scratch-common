@@ -29,6 +29,7 @@ Draw.DRAW_FORMAT = {
 	{ location = 10, name = "boneOffsetCount", format = "uint32vec2" },
 	{ location = 11, name = "indexOffset", format = "uint32" },
 	{ location = 12, name = "cameraIndex", format = "uint32" },
+	{ location = 13, name = "drawIndex", format = "uint32" },
 }
 
 Draw.DRAW_FORMAT_INSTANCE = BufferFormat.get(Draw.DRAW_FORMAT)

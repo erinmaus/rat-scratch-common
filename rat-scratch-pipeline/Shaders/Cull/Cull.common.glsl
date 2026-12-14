@@ -108,6 +108,7 @@ void ratEmitClusterDraws(RatScratchPipelineDraw baseDraw, int lodDepth,
 		baseDraw.clusterIndex = clusterIndex;
 		baseDraw.lodIndex = lodDepth;
 		baseDraw.indexOffset = baseIndexOffset + rat_MeshClusters[clusterIndex].indexOffsetCount.x;
+		baseDraw.drawIndex = drawStartIndex + i;
 		rat_OutputDraws[drawStartIndex + i] = baseDraw;
 	}
 }

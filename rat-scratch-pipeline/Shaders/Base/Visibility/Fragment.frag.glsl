@@ -8,6 +8,11 @@
 #include "@Generated/Pipeline/Material/Properties.common.glsl"
 #include "@Generated/Pipeline/Material/Fragment.common.glsl"
 
+layout(location = 0) out uvec2 rat_Visibility;
+
+in flat uint rat_DrawIndex;
+in flat uint rat_TriangleIndex;
+
 void pixelmain()
 {
 	RatScratchPipelineFragmentInput fragmentInput;
@@ -27,4 +32,6 @@ void pixelmain()
 		discard;
 	}
 #endif
+
+	rat_Visibility = uvec2(rat_DrawIndex, rat_TriangleIndex);
 }

@@ -21,6 +21,9 @@ restrict readonly buffer rat_ObjectInstanceBoneTransformsBuffer
 
 const uint RAT_SCRATCH_MAX_BONES_PER_VERTEX = 4;
 
+flat out uint rat_DrawIndex;
+flat out uint rat_TriangleIndex;
+
 void ratVertexSkinnedDraw(in RatScratchPipelineDraw draw, inout RatScratchPipelineFragmentInput fragment,
 						  uint indexOffset)
 {
@@ -128,9 +131,12 @@ void vertexmain()
 	RatScratchPipelineFragmentInput fragmentInput;
 	ratClearFragmentInput(fragmentInput);
 
-	ratVertexDraw(rat_Draws[gl_InstanceID], fragmentInput, gl_VertexID);
+	RatScratchPipelineDraw draw = rat_Draws[gl_InstanceID];
+	ratVertexDraw(draw, fragmentInput, gl_VertexID);
 	ratSetVertexOutputs(fragmentInput);
 
 	gl_Position = fragmentInput.position;
 	gl_Layer = int(fragmentInput.cameraIndex);
+	rat_DrawIndex = draw.drawIndex;
+	rat_TriangleIndex = uint(gl_VertexID / 3);
 }
