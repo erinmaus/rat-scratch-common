@@ -10,4 +10,5 @@ return {
 	Search = require("rat-scratch-common.Search"),
 	Table = require("rat-scratch-common.Table"),
 	TablePool = require("rat-scratch-common.TablePool"),
+	Text = require("rat-scratch-common.Text"),
 }

@@ -1,6 +1,7 @@
 local Debug = require("rat-scratch-common").Debug
 local Path = require("rat-scratch-common").Path
 local etlua = require("lib.etlua")
+local Text = require("rat-scratch-common").Text
 
 --- @alias RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies {
 ---   source: string,
@@ -177,6 +178,8 @@ local DEFAULT_VARIABLES = {
 	end,
 
 	format = string.format,
+
+	Text = Text,
 }
 
 local function wrapVariables(variables)
