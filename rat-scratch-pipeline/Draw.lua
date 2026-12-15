@@ -4,9 +4,6 @@ local Table = require("rat-scratch-common").Table
 local Search = require("rat-scratch-common").Search
 local PipelineBuffer = require("rat-scratch-pipeline.Buffer.PipelineBuffer")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
-local PipelineMultiBuffer =
-	require("rat-scratch-pipeline.Buffer.PipelineMultiBuffer")
-local Transform = require("rat-scratch-math").Transform
 
 --- @class RatScratch.Pipeline.Draw : RatScratch.Common.BaseObject
 --- @field private data number[]

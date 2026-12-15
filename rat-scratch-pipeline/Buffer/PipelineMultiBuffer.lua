@@ -192,19 +192,20 @@ end
 --- @param instance T
 --- @param newCount integer
 function PipelineMultiBuffer:resize(instance, newCount)
-	local _, oldCount = self.context:getIndexCount(instance)
+	local oldIndex, oldCount = self.context:getIndexCount(instance)
 	local index, count = self.context:resize(instance, newCount)
 
-	local i = index + oldCount
-	local c = index + count - 1
-
-	if c > 0 then
+	if index ~= oldIndex then
 		for j = 1, self.bufferCount do
-			self.data[j]:initialize(i, c)
+			self.data[j]:initialize(index, count)
 		end
-	end
 
-	if newCount > oldCount then
+		self.dirtyContext:dirty(index, count)
+	elseif newCount > oldCount then
+		for j = 1, self.bufferCount do
+			self.data[j]:initialize(index + oldCount, count - oldCount)
+		end
+
 		self.dirtyContext:dirty(index + oldCount, count - oldCount)
 	end
 end
@@ -236,7 +237,7 @@ function PipelineMultiBuffer:set(buffer, instance, index, count, ...)
 	local i = self:getIndexCount(instance)
 
 	local k = i + index - 1
-	self.data[k]:set(k, count, ...)
+	self.data[buffer]:set(k, count, ...)
 	self.dirtyContext:dirty(k, count)
 end
 

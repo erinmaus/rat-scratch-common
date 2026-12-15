@@ -484,7 +484,7 @@ do
 			)
 		)
 
-		return ShaderPreprocessor.newPixelShader(
+		return ShaderPreprocessor.newShader(
 			pixelFilename,
 			vertexFilename,
 			resultOptions

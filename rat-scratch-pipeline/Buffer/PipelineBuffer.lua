@@ -125,17 +125,14 @@ end
 --- @param instance T
 --- @param newCount integer
 function PipelineBuffer:resize(instance, newCount)
-	local _, oldCount = self.context:getIndexCount(instance)
+	local oldIndex, oldCount = self.context:getIndexCount(instance)
 	local index, count = self.context:resize(instance, newCount)
 
-	local i = index + oldCount
-	local c = index + count - 1
-
-	if c > 0 then
-		self.data:initialize(i, count)
-	end
-
-	if newCount > oldCount then
+	if index ~= oldIndex then
+		self.data:initialize(index, count)
+		self.dirtyContext:dirty(index, count)
+	elseif newCount > oldCount then
+		self.data:initialize(index + oldCount, count - oldCount)
 		self.dirtyContext:dirty(index + oldCount, count - oldCount)
 	end
 end

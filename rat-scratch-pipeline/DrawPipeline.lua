@@ -5,9 +5,6 @@ local Pipeline = require("rat-scratch-pipeline.impl.Pipeline")
 local PipelineBuffer = require("rat-scratch-pipeline.Buffer.PipelineBuffer")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local Draw = require("rat-scratch-pipeline.Draw")
-local PipelineMultiBuffer =
-	require("rat-scratch-pipeline.Buffer.PipelineMultiBuffer")
-local Transform = require("rat-scratch-math").Transform
 
 --- @class RatScratch.Pipeline.DrawPipeline : RatScratch.Pipeline.impl.Pipeline
 --- @field private drawables table<RatScratch.Pipeline.ObjectHandle, true>
@@ -15,7 +12,6 @@ local Transform = require("rat-scratch-math").Transform
 --- @field private drawableToDraws table<RatScratch.Pipeline.ObjectHandle, RatScratch.Pipeline.Draw[]>
 --- @field private compactDraws boolean
 --- @field private indirectDrawBuffer love.GraphicsBuffer
---- @field private camerasBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Camera>
 --- @field private inputDrawsBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.ObjectHandle>
 --- @field private outputDrawsBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.ObjectHandle>
 --- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.DrawPipeline
