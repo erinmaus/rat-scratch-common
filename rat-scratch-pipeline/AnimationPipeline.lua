@@ -42,7 +42,7 @@ local Pipeline = require("rat-scratch-pipeline.impl.Pipeline")
 --- @field private boneMapBuffers RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Graphics.Graphics3D.Animator>[]
 --- @field private boneMapBufferCount integer
 --- @field private shaders table<RatScratch.Pipeline.AnimationPipelineShaderRole, love.Shader>
---- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.AnimationPipeline
+--- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.AnimationPipeline
 local AnimationPipeline = Object(Pipeline)
 
 AnimationPipeline.SKELETON_BONE_FORMAT = {
@@ -141,9 +141,9 @@ AnimationPipeline.DEFAULT_MESH_INSTANCE_BONE_TRANSFORMS_COUNT = AnimationPipelin
 AnimationPipeline.DEFAULT_BONE_MAP_TRANSFORMS_COUNT =
 	AnimationPipeline.DEFAULT_MESH_INSTANCE_BONE_TRANSFORMS_COUNT
 
---- @param pipelineRuntime RatScratch.Pipeline.PipelineRuntime
-function AnimationPipeline:new(pipelineRuntime)
-	Pipeline.new(self, pipelineRuntime)
+--- @param pipelines RatScratch.Pipeline.Pipelines
+function AnimationPipeline:new(pipelines)
+	Pipeline.new(self, pipelines)
 
 	self.skeletons = {}
 	self.skeletonsByIndex = {}

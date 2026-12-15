@@ -8,7 +8,7 @@
 #include "@Pipeline/Common/PBR.common.glsl"
 
 #include "@Generated/Pipeline/Config.common.glsl"
-#include "@Generated/Pipeline/Material/Properties.common.glsl"
+#include "@Generated/PropertySchemas/Material.common.glsl"
 #include "@Generated/Pipeline/Light/Lights.common.glsl"
 #include "@Generated/Pipeline/Light/ApplyLights.common.glsl"
 

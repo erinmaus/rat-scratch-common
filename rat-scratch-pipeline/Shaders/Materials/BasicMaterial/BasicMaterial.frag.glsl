@@ -1,11 +1,13 @@
 #include "@Pipeline/Common/Types/Materials.common.glsl"
+#include "@Pipeline/Common/Buffers/Materials.common.glsl"
 #include "@Pipeline/Common/Textures/Sample.common.glsl"
 
 void ratApplyFragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
 							  inout RatScratchPipelineFragmentOutput fragmentOutput)
 {
-	RatScratchBasicMaterialProperties materialProperties;
-	ratGetBasicMaterialProperties(fragmentInput.materialInstance, materialProperties);
+	RatScratchBasicMaterialMaterialProperties materialProperties;
+	ratGetBasicMaterialMaterialProperties(rat_MaterialInstances[fragmentInput.materialInstance].propertyIndexCount.x,
+										  materialProperties);
 
 	vec4 albedo = ratSampleTexture(materialProperties.albedoTexture, fragmentInput.textureCoordinate);
 	fragmentOutput.albedo = albedo * materialProperties.albedoFactor;

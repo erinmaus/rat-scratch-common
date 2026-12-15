@@ -23,6 +23,7 @@ local PipelinePointer = require("rat-scratch-pipeline.Buffer.PipelinePointer")
 local PipelineScene = require("rat-scratch-pipeline.Graphics3D.PipelineScene")
 local PipelineScenePointer =
 	require("rat-scratch-pipeline.Resources.PipelineScenePointer")
+local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
 local Transform = require("rat-scratch-math.Transform")
 
 --- @alias RatScratch.Pipeline.ObjectHandle.Pointer
@@ -639,6 +640,7 @@ end
 --- @param meshIndex integer
 function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 	local model = modelResource:get()
+	local texturePipeline = self.world:getPipeline(TexturePipeline)
 	local materialPipeline = self.world:getPipeline(MaterialPipeline)
 
 	local meshResource =
@@ -679,7 +681,7 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 		self:setModelMeshMaterialUniformByArguments(
 			meshResource,
 			"albedoTexture",
-			materialPipeline:getDefaultPBRTexture("albedo")
+			texturePipeline:getDefaultPBRTexture("albedo")
 		)
 	end
 
@@ -704,7 +706,7 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 		self:setModelMeshMaterialUniformByArguments(
 			meshResource,
 			"metallicRoughnessTexture",
-			materialPipeline:getDefaultPBRTexture("metallicRoughness")
+			texturePipeline:getDefaultPBRTexture("metallicRoughness")
 		)
 	end
 
@@ -724,7 +726,7 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 		self:setModelMeshMaterialUniformByArguments(
 			meshResource,
 			"occlusionTexture",
-			materialPipeline:getDefaultPBRTexture("occlusion")
+			texturePipeline:getDefaultPBRTexture("occlusion")
 		)
 	end
 
@@ -744,7 +746,7 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 		self:setModelMeshMaterialUniformByArguments(
 			meshResource,
 			"normalTexture",
-			materialPipeline:getDefaultPBRTexture("normal")
+			texturePipeline:getDefaultPBRTexture("normal")
 		)
 	end
 
@@ -764,7 +766,7 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 		self:setModelMeshMaterialUniformByArguments(
 			meshResource,
 			"emissiveTexture",
-			materialPipeline:getDefaultPBRTexture("emissive")
+			texturePipeline:getDefaultPBRTexture("emissive")
 		)
 	end
 

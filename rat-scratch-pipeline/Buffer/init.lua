@@ -22,4 +22,16 @@ return {
 		"rat-scratch-pipeline.Buffer.PipelineMultiBuffer"
 	),
 	PipelinePointer = require("rat-scratch-pipeline.Buffer.PipelinePointer"),
+	PropertyBufferSchema = require(
+		"rat-scratch-pipeline.Buffer.PropertyBufferSchema"
+	),
+	PropertyBufferSchemaInstance = require(
+		"rat-scratch-pipeline.Buffer.PropertyBufferSchemaInstance"
+	),
+	PropertyBufferSchemaRegistry = require(
+		"rat-scratch-pipeline.Buffer.PropertyBufferSchemaRegistry"
+	),
+	PropertySchemaEvent = require(
+		"rat-scratch-pipeline.Buffer.PropertySchemaEvent"
+	),
 }

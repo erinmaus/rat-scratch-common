@@ -25,7 +25,7 @@ local RenderBuffer = require("rat-scratch-pipeline.RenderBuffer")
 --- @field private camerasBuffer RatScratch.Pipeline.CameraBuffer<RatScratch.Pipeline.ReflectionProbe>
 --- @field private workingReflectionProbeData number[]
 --- @field private clusterShaders table<string, RatScratch.Resource.Resource<love.Shader>>
---- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.ReflectionProbePipeline
+--- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.ReflectionProbePipeline
 local ReflectionProbePipeline = Object(Pipeline)
 
 ReflectionProbePipeline.ATLAS_FORMAT = {
@@ -36,8 +36,8 @@ ReflectionProbePipeline.ATLAS_DEPTH_FORMAT = "depth16"
 
 ReflectionProbePipeline.DEFAULT_REFLECTION_PROBE_COUNT = 32
 
-function ReflectionProbePipeline:new(pipelineRuntime)
-	Pipeline.new(self, pipelineRuntime)
+function ReflectionProbePipeline:new(pipelines)
+	Pipeline.new(self, pipelines)
 
 	self.probesByInstance = {}
 	self.probesByIndex = {}
@@ -267,15 +267,16 @@ do
 		local camerasBuffer = result:getCamerasBuffer()
 		camerasBuffer:bind(shader)
 
-		local cellSizeX, cellSizeY = self.pipelineRuntime:getCurrentProperty(
-			qualityPreset,
-			"pipeline.properties.reflection.cellsSizeInPixels"
-		)
-		local maxProbesPerCell = self.pipelineRuntime:getCurrentProperty(
+		local cellSizeX, cellSizeY = self:getPipelineRuntime()
+			:getCurrentProperty(
+				qualityPreset,
+				"pipeline.properties.reflection.cellsSizeInPixels"
+			)
+		local maxProbesPerCell = self:getPipelineRuntime():getCurrentProperty(
 			qualityPreset,
 			"pipeline.properties.reflection.maxProbesPerCell"
 		) or 0
-		local maxProbesPerThread = self.pipelineRuntime:getCurrentProperty(
+		local maxProbesPerThread = self:getPipelineRuntime():getCurrentProperty(
 			qualityPreset,
 			"pipeline.properties.reflection.maxProbesPerThread"
 		) or 1
@@ -384,15 +385,16 @@ do
 		local camerasBuffer = result:getCamerasBuffer()
 		camerasBuffer:bind(shader)
 
-		local cellSizeX, cellSizeY = self.pipelineRuntime:getCurrentProperty(
-			qualityPreset,
-			"pipeline.properties.reflection.cellsSizeInPixels"
-		)
-		local maxProbesPerCell = self.pipelineRuntime:getCurrentProperty(
+		local cellSizeX, cellSizeY = self:getPipelineRuntime()
+			:getCurrentProperty(
+				qualityPreset,
+				"pipeline.properties.reflection.cellsSizeInPixels"
+			)
+		local maxProbesPerCell = self:getPipelineRuntime():getCurrentProperty(
 			qualityPreset,
 			"pipeline.properties.reflection.maxProbesPerCell"
 		) or 0
-		local maxProbesPerThread = self.pipelineRuntime:getCurrentProperty(
+		local maxProbesPerThread = self:getPipelineRuntime():getCurrentProperty(
 			qualityPreset,
 			"pipeline.properties.reflection.maxProbesPerThread"
 		) or 1

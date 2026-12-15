@@ -24,7 +24,7 @@ local RenderBuffer = require("rat-scratch-pipeline.RenderBuffer")
 --- @field private lightData number[]
 --- @field private camerasBuffer RatScratch.Pipeline.CameraBuffer
 --- @field private clusterShaders table<string, RatScratch.Resource.Resource<love.Shader>>
---- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.LightPipeline
+--- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.LightPipeline
 local LightPipeline = Object(Pipeline)
 
 LightPipeline.SHADOW_TEXTURE_ATLAS_FORMAT = {
@@ -43,9 +43,9 @@ LightPipeline.SHADOW_ATLAS_COLOR_CANVAS_FORMATS = {
 
 LightPipeline.SHADOW_ATLAS_COLOR_CANVAS_DEPTH_FORMAT = "depth32f"
 
---- @param pipelineRuntime RatScratch.Pipeline.PipelineRuntime
-function LightPipeline:new(pipelineRuntime)
-	Pipeline.new(self, pipelineRuntime)
+--- @param pipelines RatScratch.Pipeline.Pipelines
+function LightPipeline:new(pipelines)
+	Pipeline.new(self, pipelines)
 
 	self.lights = {}
 	self.shadowCastingLights = {}
@@ -62,8 +62,8 @@ function LightPipeline:new(pipelineRuntime)
 	BufferFormat.resetValue(Light.LIGHT_FORMAT_INSTANCE, self.lightData)
 
 	--- @type integer?, integer?
-	local width, height = pipelineRuntime:getCurrentProperty(
-		pipelineRuntime:getDefaultQualityPreset(),
+	local width, height = self:getPipelineRuntime():getCurrentProperty(
+		self:getPipelineRuntime():getDefaultQualityPreset(),
 		"pipeline.properties.shadow.cascadeSizeInPixels"
 	)
 	assert(
@@ -344,15 +344,16 @@ do
 		local camerasBuffer = result:getCamerasBuffer()
 		camerasBuffer:bind(shader)
 
-		local cellSizeX, cellSizeY = self.pipelineRuntime:getCurrentProperty(
-			qualityPreset,
-			"pipeline.properties.lighting.cellsSizeInPixels"
-		)
-		local maxLightsPerCell = self.pipelineRuntime:getCurrentProperty(
+		local cellSizeX, cellSizeY = self:getPipelineRuntime()
+			:getCurrentProperty(
+				qualityPreset,
+				"pipeline.properties.lighting.cellsSizeInPixels"
+			)
+		local maxLightsPerCell = self:getPipelineRuntime():getCurrentProperty(
 			qualityPreset,
 			"pipeline.properties.lighting.maxLightsPerCell"
 		) or 0
-		local maxLightsPerThread = self.pipelineRuntime:getCurrentProperty(
+		local maxLightsPerThread = self:getPipelineRuntime():getCurrentProperty(
 			qualityPreset,
 			"pipeline.properties.lighting.maxLightsPerThread"
 		) or 1

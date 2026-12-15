@@ -14,7 +14,7 @@ local Draw = require("rat-scratch-pipeline.Draw")
 --- @field private indirectDrawBuffer love.GraphicsBuffer
 --- @field private inputDrawsBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.ObjectHandle>
 --- @field private outputDrawsBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.ObjectHandle>
---- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.DrawPipeline
+--- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.DrawPipeline
 local DrawPipeline = Object(Pipeline)
 
 DrawPipeline.INDIRECT_DRAW_FORMAT = {
@@ -29,9 +29,9 @@ DrawPipeline.DEFAULT_DRAW_COUNT = 1024 * 16 * DrawPipeline.DEFAULT_CAMERA_COUNT
 DrawPipeline.DEFAULT_DRAW_OUTPUTS = DrawPipeline.DEFAULT_CAMERA_COUNT
 	* DrawPipeline.DEFAULT_CAMERA_COUNT
 
---- @param pipelineRuntime RatScratch.Pipeline.PipelineRuntime
-function DrawPipeline:new(pipelineRuntime)
-	Pipeline.new(self, pipelineRuntime)
+--- @param pipelines RatScratch.Pipeline.Pipelines
+function DrawPipeline:new(pipelines)
+	Pipeline.new(self, pipelines)
 
 	self.drawables = {}
 	self.dirtyDrawables = {}

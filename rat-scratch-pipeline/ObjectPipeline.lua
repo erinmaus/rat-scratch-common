@@ -8,7 +8,7 @@ local Transform = require("rat-scratch-math").Transform
 
 --- @class RatScratch.Pipeline.ObjectPipeline : RatScratch.Pipeline.impl.Pipeline
 --- @field private objectInstancesBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.ObjectHandle>
---- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.ObjectPipeline
+--- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.ObjectPipeline
 local ObjectPipeline = Object(Pipeline)
 
 ObjectPipeline.OBJECT_INSTANCE_FORMAT = {
@@ -19,9 +19,9 @@ ObjectPipeline.OBJECT_INSTANCE_FORMAT = {
 
 ObjectPipeline.DEFAULT_OBJECT_INSTANCE_COUNT = 1024
 
---- @param pipelineRuntime RatScratch.Pipeline.PipelineRuntime
-function ObjectPipeline:new(pipelineRuntime)
-	Pipeline.new(self, pipelineRuntime)
+--- @param pipelines RatScratch.Pipeline.Pipelines
+function ObjectPipeline:new(pipelines)
+	Pipeline.new(self, pipelines)
 
 	self.objectInstancesBuffer = PipelineBuffer(
 		ObjectPipeline.OBJECT_INSTANCE_FORMAT,

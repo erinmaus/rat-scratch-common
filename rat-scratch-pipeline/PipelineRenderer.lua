@@ -6,6 +6,7 @@ local LightPipeline = require("rat-scratch-pipeline.LightPipeline")
 local MaterialPipeline = require("rat-scratch-pipeline.MaterialPipeline")
 local ModelPipeline = require("rat-scratch-pipeline.ModelPipeline")
 local ObjectPipeline = require("rat-scratch-pipeline.ObjectPipeline")
+local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
 local World = require("rat-scratch-pipeline.World")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local FilteredCullResult = require("rat-scratch-pipeline.FilteredCullResult")
@@ -97,6 +98,9 @@ end
 --- @param shader love.Shader
 --- @param qualityPreset string
 function PipelineRenderer:_bindWorldUniforms(shader, qualityPreset)
+	local texture = self.world:getPipeline(TexturePipeline)
+	texture:bind(shader, qualityPreset)
+
 	local material = self.world:getPipeline(MaterialPipeline)
 	material:bind(shader, qualityPreset)
 

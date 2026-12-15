@@ -43,9 +43,7 @@ local PipelineBLASDefinition = {}
 --- @field public rootNodeCount integer
 local PipelineLODDefinition = {}
 
---- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinition
---- @field public name string
---- @field public extends? string
+--- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinition : RatScratch.Pipeline.Buffer.PropertyBufferSchemaDefinition
 --- @field public passes RatScratch.Pipeline.Graphics3D.PipelineMaterial.Pass[]
 --- @field public features RatScratch.Pipeline.Graphics3D.PipelineMaterial.Feature[]
 --- @field public shader? RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionShaderSource
@@ -60,8 +58,5 @@ local PipelineMaterialDefinitionShaderSource = {}
 
 --- @alias RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionUniformFormat RatScratch.Graphics.Graphics3D.BufferAttributeFormat | "texture"
 
---- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionUniform
---- @field public format RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionUniformFormat
---- @field public name string
---- @field public value? number[]
+--- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionUniform : RatScratch.Pipeline.Buffer.PropertyBufferSchemaDefinitionUniform
 local PipelineMaterialDefinitionUniform = {}
