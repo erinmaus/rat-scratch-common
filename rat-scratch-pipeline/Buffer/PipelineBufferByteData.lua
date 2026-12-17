@@ -5,6 +5,10 @@ local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local PipelineBufferData =
 	require("rat-scratch-pipeline.Buffer.PipelineBufferData")
 
+ffi.cdef [[
+	void *memmove(void *dst, const void *src, size_t len);
+]]
+
 --- @class RatScratch.Pipeline.Buffer.PipelineBufferByteData : RatScratch.Pipeline.Buffer.PipelineBufferData
 --- @overload fun(format: RatScratch.Graphics.Graphics3D.MeshFormatAttribute[], count: integer): RatScratch.Pipeline.Buffer.PipelineBufferByteData
 --- @field private count integer
@@ -110,12 +114,14 @@ function PipelineBufferByteData:toBuffer(buffer, index, count)
 end
 
 function PipelineBufferByteData:compact(fromIndex, toIndex, count)
-	local stride = self:getFormat():getStride()
-	local pointer = ffi.cast("uint8_t*", self.bufferData:getFFIPointer())
+	assert(toIndex <= fromIndex, "compact can only move backwards")
 
-	ffi.copy(
-		pointer + (fromIndex - 1) * stride,
+	local stride = self:getFormat():getStride()
+	local pointer = ffi.cast("uint8_t *", self.bufferData:getFFIPointer())
+
+	ffi.C.memmove(
 		pointer + (toIndex - 1) * stride,
+		pointer + (fromIndex - 1) * stride,
 		stride * count
 	)
 end

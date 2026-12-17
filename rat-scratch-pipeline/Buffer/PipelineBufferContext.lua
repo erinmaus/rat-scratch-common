@@ -130,7 +130,7 @@ function PipelineBufferContext:compact()
 		n = n + count
 	end
 
-	self:_recalculateCount()
+	self:_recalculateBounds()
 
 	for _, freeInstance in ipairs(self.freeInstancesByIndex) do
 		self.tablePool:free(freeInstance)
@@ -271,13 +271,13 @@ function PipelineBufferContext:_popFreeInstance(count)
 	local result = self.tablePool:pop()
 	result[1], result[2] = i, count
 
-	self:_recalculateCount()
+	self:_recalculateBounds()
 
 	return result
 end
 
 --- @private
-function PipelineBufferContext:_recalculateCount()
+function PipelineBufferContext:_recalculateBounds()
 	local firstInstanceInfo = self.instances[1]
 	local lastInstanceInfo = self.instances[#self.instances]
 
@@ -356,7 +356,7 @@ function PipelineBufferContext:register(instance, count)
 		self._compareInstanceIndex
 	)
 	table.insert(self.instances, instanceIndex, instanceInfo)
-	self:_recalculateCount()
+	self:_recalculateBounds()
 
 	self.indexCountByInstance[instance] = instanceInfo
 
@@ -382,6 +382,8 @@ function PipelineBufferContext:resize(instance, newCount)
 		self.isCompacted = false
 		instanceInfo[2] = newCount
 		self:_freeInstance(i + newCount, count - newCount)
+		self:_recalculateBounds()
+		self.count = self.count + (newCount - count)
 		return self:getIndexCount(instance)
 	end
 
@@ -400,6 +402,7 @@ function PipelineBufferContext:resize(instance, newCount)
 	else
 		freeInstance[1], freeInstance[2] = i + newCount, c - (newCount - count)
 		instanceInfo[2] = newCount
+		self:_recalculateBounds()
 	end
 
 	local pointer = self.instanceToPointer[instance]
@@ -436,6 +439,7 @@ function PipelineBufferContext:unregister(instance)
 	)
 
 	self.tablePool:free(table.remove(self.instances, index))
+	self:_recalculateBounds()
 	self.indexCountByInstance[instance] = nil
 
 	local pointer = self.instanceToPointer[instance]
