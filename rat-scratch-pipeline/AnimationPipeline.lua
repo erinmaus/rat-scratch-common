@@ -221,9 +221,9 @@ function AnimationPipeline:new(pipelines)
 end
 
 function AnimationPipeline:bind(shader, qualityPreset)
-	if shader:hasUniform("rat_ObjectInstanceBoneTransforms") then
+	if shader:hasUniform("rat_ObjectInstanceBoneTransformsBuffer") then
 		shader:send(
-			"rat_ObjectInstanceBoneTransforms",
+			"rat_ObjectInstanceBoneTransformsBuffer",
 			self.boneTransformsBuffer:getBuffer()
 		)
 	end
