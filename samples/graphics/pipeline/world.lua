@@ -27,9 +27,7 @@ local BLASInstance = require("rat-scratch-graphics").BLASInstance
 local BLASInstanceBVH = require("rat-scratch-graphics").BLASInstanceBVH
 local AccelerationStructure =
 	require("rat-scratch-graphics").AccelerationStructure
-local OITForwardRendererPass =
-	require("rat-scratch-pipeline").OITForwardRendererPass
-local ForwardRendererPass = require("rat-scratch-pipeline").ForwardRendererPass
+local OpaqueRenderPass = require("rat-scratch-pipeline").OpaqueRenderPass
 local Table = require("rat-scratch-common").Table
 local MeshBVH = require("rat-scratch-graphics").MeshBVH
 local BVH = require("rat-scratch-graphics").BVH
@@ -53,7 +51,7 @@ local demo = {}
 local function makeGLB()
 	local pipelineConfig = PipelineConfig.loadDefault()
 
-	local parser = GLTF.loadFromFilesystem("samples/assets/gltf/sponza.gltf")
+	local parser = GLTF.loadFromFilesystem("samples/assets/gltf/room_pax.glb")
 	local scene = parser:loadScene(1, {
 		attributes = {
 			static = {
@@ -61,17 +59,6 @@ local function makeGLB()
 			},
 		},
 	})
-
-	local parser2 = GLTF.loadFromFilesystem("samples/assets/gltf/curtains.gltf")
-	local scene2 = parser2:loadScene(1, {
-		attributes = {
-			static = {
-				output = GLTF.Attributes.makeStaticStandard(),
-			},
-		},
-	})
-
-	Table.append(scene.models, unpack(scene2.models))
 
 	local extendedScene = ExtendedScene(scene, pipelineConfig)
 
@@ -103,7 +90,7 @@ function demo.load()
 		filename = makeGLB()
 	end
 
-	ResourceLoader.toggleDebug(true)
+	ResourceLoader.toggleDebug(false)
 
 	local pipelineRuntime = PipelineRuntime.loadDefault()
 	demo.runtime = pipelineRuntime
@@ -127,7 +114,8 @@ function demo.load()
 
 	local sceneResource =
 		ResourceLoader.load(PipelineSceneResourceType, filename)
-	sceneResource:listen(ResourceEvent.MODIFY, function(event, resource)
+
+	local function applyScene(resource)
 		--- @type RatScratch.Pipeline.Graphics3D.PipelineScene
 		local scene = resource:get()
 
@@ -165,7 +153,14 @@ function demo.load()
 		demo.meshToModel = meshToModel
 		demo.blasInstances = blasInstances
 		demo.tlas = tlas
+	end
+
+	sceneResource:listen(ResourceEvent.MODIFY, function(_, resource)
+		applyScene(resource)
 	end)
+	if sceneResource:getIsReady() then
+		applyScene(sceneResource)
+	end
 
 	demo.reflectionProbes = {}
 	demo.minBounds, demo.maxBounds = Vector3(), Vector3()
@@ -173,7 +168,7 @@ function demo.load()
 	world:getPipeline(AnimationPipeline):loadDefaultShaders()
 
 	local ambientLight = scene:newLight(AmbientLight)
-	ambientLight:setAmbience(0.1)
+	ambientLight:setAmbience(0.5)
 	ambientLight:setColor(GammaColor(0.85098, 0.713725, 0.556863, 1))
 
 	local directionalLight = scene:newLight(DirectionalLight)
@@ -253,11 +248,6 @@ function demo.load()
 
 	demo.forwardCullResult = demo.scene:newCullResult()
 	demo.filteredCullResult = FilteredCullResult(demo.forwardCullResult)
-	demo.blendSortedCullResult = SortedCullResult(
-		demo.filteredCullResult,
-		FilteredCullResult.BLEND_PASS_INDIRECT_BUFFER_INDEX,
-		SortedCullResult.SORT_SIGN_BLEND
-	)
 	demo.opaqueSortedCullResult = SortedCullResult(
 		demo.filteredCullResult,
 		FilteredCullResult.OPAQUE_PASS_INDIRECT_BUFFER_INDEX,
@@ -268,8 +258,6 @@ function demo.load()
 		FilteredCullResult.MASK_PASS_INDIRECT_BUFFER_INDEX,
 		SortedCullResult.SORT_SIGN_MASK
 	)
-
-	local colorPointer = demo.renderBuffer:newCanvasPointer(1)
 
 	demo.visibilityRenderPass = VisibilityRenderPass()
 	demo.visibilityRenderPass:setCullResults(
@@ -282,36 +270,11 @@ function demo.load()
 		demo.scene
 	)
 
-	local visibilityDepthPointer =
-		demo.visibilityRenderPass:getRenderBuffer():newDepthCanvasPointer()
-
-	demo.opaqueForwardRenderPass = ForwardRendererPass()
-	demo.opaqueForwardRenderPass:setIsOpaque(false)
-	demo.opaqueForwardRenderPass:setRenderBufferOverride(
-		colorPointer,
-		visibilityDepthPointer
-	)
-	demo.opaqueForwardRenderPass:addDependency(demo.shadowRenderPass)
-	demo.opaqueForwardRenderPass:setCullResult(demo.opaqueSortedCullResult)
-	demo.opaqueForwardRenderPass:attach(
-		demo.runtime:getDefaultQualityPreset(),
-		demo.world,
-		demo.scene
-	)
-
-	demo.blendForwardRenderPass = OITForwardRendererPass()
-	demo.blendForwardRenderPass:setRenderBufferOverride(
-		colorPointer,
-		visibilityDepthPointer
-	)
-	demo.blendForwardRenderPass:addDependency(demo.shadowRenderPass)
-	demo.blendForwardRenderPass:setCullResult(demo.blendSortedCullResult)
-	demo.blendForwardRenderPass:setRenderBufferOverride(
-		colorPointer,
-		visibilityDepthPointer
-	)
-	--demo.blendForwardRenderPass:addDependency(demo.reflectionRenderPass)
-	demo.blendForwardRenderPass:attach(
+	demo.opaqueRenderPass = OpaqueRenderPass()
+	demo.opaqueRenderPass:addDependency(demo.visibilityRenderPass)
+	demo.opaqueRenderPass:addDependency(demo.shadowRenderPass)
+	demo.opaqueRenderPass:setCullResult(demo.opaqueSortedCullResult)
+	demo.opaqueRenderPass:attach(
 		demo.runtime:getDefaultQualityPreset(),
 		demo.world,
 		demo.scene
@@ -716,11 +679,6 @@ function demo.draw()
 	demo.renderer:sort(
 		demo.runtime:getDefaultQualityPreset(),
 		demo.scene,
-		demo.blendSortedCullResult
-	)
-	demo.renderer:sort(
-		demo.runtime:getDefaultQualityPreset(),
-		demo.scene,
 		demo.opaqueSortedCullResult
 	)
 	demo.renderer:sort(
@@ -729,8 +687,17 @@ function demo.draw()
 		demo.maskSortedCullResult
 	)
 	demo.renderer:draw(demo.visibilityRenderPass)
-	demo.renderer:draw(demo.opaqueForwardRenderPass)
-	demo.renderer:draw(demo.blendForwardRenderPass)
+
+	demo.renderer:draw(demo.opaqueRenderPass)
+
+	love.graphics.setDepthMode()
+	love.graphics.setCanvas({
+		{ demo.renderBuffer:getCanvas(1), layer = 1 },
+	})
+
+	local lightRenderBuffer = demo.opaqueRenderPass:getLightRenderBuffer()
+	love.graphics.drawLayer(lightRenderBuffer:getCanvas(1), 1)
+
 	love.graphics.pop()
 
 	love.graphics.drawLayer(demo.renderBuffer:getCanvas(1), 1)
