@@ -48,6 +48,7 @@ local PipelineLODDefinition = {}
 --- @field public features RatScratch.Pipeline.Graphics3D.PipelineMaterial.Feature[]
 --- @field public shader? RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionShaderSource
 --- @field public uniforms RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionUniform[]
+--- @field public properties string[]
 local PipelineMaterialDefinition = {}
 
 --- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionShaderSource

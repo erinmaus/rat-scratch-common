@@ -1,4 +1,5 @@
 local Object = require("rat-scratch-common").Object
+local Table = require("rat-scratch-common").Table
 local BufferFormat = require("rat-scratch-graphics.Graphics3D.BufferFormat")
 local PipelineMaterialShaderSource =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialShaderSource")
@@ -16,7 +17,9 @@ local PipelineMaterialUniform =
 --- @field private uniformsByName table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform>
 --- @field private passes table<RatScratch.Pipeline.Graphics3D.PipelineMaterial.Pass, boolean>
 --- @field private shader RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource
---- @overload fun(name: string, extends?: string, features: table<RatScratch.Pipeline.Graphics3D.PipelineMaterial.Feature, boolean>, format: RatScratch.Graphics.Graphics3D.BufferFormat, uniforms: RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform[], passes: table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterial.Pass>, shader: RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource): RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @field private properties string[]
+--- @field private propertiesByName table<string, boolean>
+--- @overload fun(name: string, extends?: string, features: table<RatScratch.Pipeline.Graphics3D.PipelineMaterial.Feature, boolean>, format: RatScratch.Graphics.Graphics3D.BufferFormat, uniforms: RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform[], passes: table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterial.Pass>, shader: RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource, properties: string[]): RatScratch.Pipeline.Graphics3D.PipelineMaterial
 local PipelineMaterial = Object()
 
 --- @param name string
@@ -26,6 +29,7 @@ local PipelineMaterial = Object()
 --- @param uniforms RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform[]
 --- @param passes table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterial.Pass>
 --- @param shader RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource
+--- @param properties string[]
 function PipelineMaterial:new(
 	name,
 	extends,
@@ -33,7 +37,8 @@ function PipelineMaterial:new(
 	format,
 	uniforms,
 	passes,
-	shader
+	shader,
+	properties
 )
 	self.name = name
 	self.extends = extends
@@ -52,6 +57,9 @@ function PipelineMaterial:new(
 		forward = not not passes.forward,
 		deferred = not not passes.deferred,
 	}
+
+	self.properties = properties or {}
+	self.propertiesByName = Table.arrayToSet(self.properties)
 end
 
 function PipelineMaterial:getName()
@@ -92,6 +100,17 @@ end
 
 function PipelineMaterial:getIsDeferredCompatible()
 	return self.passes.deferred
+end
+
+--- @return integer
+function PipelineMaterial:getPropertyCount()
+	return #self.properties
+end
+
+--- @param index integer
+--- @return string
+function PipelineMaterial:getProperty(index)
+	return self.properties[index]
 end
 
 --- @param feature RatScratch.Pipeline.Graphics3D.PipelineMaterial.Feature
@@ -169,6 +188,23 @@ function PipelineMaterial.fromDefinition(materialDefinition)
 		end
 	end
 
+	local properties = materialDefinition.properties or {}
+	local propertiesByName = {}
+	for _, propertyName in ipairs(properties) do
+		assert(
+			type(propertyName) == "string" and #propertyName > 0,
+			"material %s declares an invalid lighting property name",
+			materialDefinition.name
+		)
+		assert(
+			not propertiesByName[propertyName],
+			"material %s declares lighting property '%s' more than once",
+			materialDefinition.name,
+			propertyName
+		)
+		propertiesByName[propertyName] = true
+	end
+
 	return PipelineMaterial(
 		materialDefinition.name,
 		materialDefinition.extends,
@@ -176,7 +212,8 @@ function PipelineMaterial.fromDefinition(materialDefinition)
 		formatInstance,
 		uniforms,
 		passes,
-		shader
+		shader,
+		properties
 	)
 end
 

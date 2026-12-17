@@ -2,6 +2,7 @@
   "material": {
     "name": "FlowTriplanar",
     "passes": ["forward", "deferred"],
+    "properties": ["albedo", "normal", "metal", "roughness"],
     "shader": {
       "fragment": "@Pipeline/Materials/FlowTriplanar/FlowTriplanar.frag.glsl"
     },

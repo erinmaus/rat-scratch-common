@@ -2,6 +2,15 @@
   "material": {
     "name": "Basic",
     "passes": ["forward", "deferred"],
+    "properties": [
+      "albedo",
+      "normal",
+      "metal",
+      "roughness",
+      "occlusion",
+      "emissive",
+      "fluorescence"
+    ],
     "shader": {
       "light": "@Pipeline/Materials/BasicMaterial/BasicMaterial.light.glsl",
       "fragment": "@Pipeline/Materials/BasicMaterial/BasicMaterial.frag.glsl"
