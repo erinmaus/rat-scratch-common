@@ -52,7 +52,9 @@ end
 
 local function _gc(self)
 	local m = getmetatable(self)
-	m.eventSource:silence(m.id)
+	if m.eventSource.idToCallback[m.id] then
+		m.eventSource:silence(m.id)
+	end
 end
 
 --- @generic T
@@ -93,7 +95,7 @@ function EventSource:listen(scope, callback, otherSelf)
 			m.eventSource = self
 		end
 
-		table.insert(self.listenerInstances, proxy)
+		table.insert(instances, proxy)
 	end
 
 	return self.currentID
@@ -121,8 +123,13 @@ function EventSource:silence(a, b, c)
 	for i = #callbacks, 1, -1 do
 		local callback = callbacks[i]
 		if
-			(a and b and c and b == callback.callback and callback.self == c)
-			or callback.id == a
+			(
+				a
+				and b
+				and c
+				and b == callback.callback
+				and callback.weakSelf.self == c
+			) or callback.id == a
 		then
 			self.idToCallback[callback.id] = nil
 			table.remove(callbacks, i)
