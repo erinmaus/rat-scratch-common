@@ -66,12 +66,6 @@ ModelPipeline.CLUSTER_FORMAT = {
 	{ location = 3, name = "indexOffsetCount", format = "uint32vec2" },
 }
 
-ModelPipeline.SKINNED_CLUSTER_BOUNDS_FORMAT = {
-	{ location = 0, name = "centerRadius", format = "floatvec4" },
-	{ location = 1, name = "animationIndex", format = "uint32" },
-	{ location = 2, name = "bone", format = "uint32" },
-}
-
 ModelPipeline.INDEX_FORMAT = {
 	{ location = 0, name = "index", format = "uint32" },
 }
@@ -84,8 +78,6 @@ ModelPipeline.DEFAULT_VERTEX_COUNT = 2 ^ 20
 ModelPipeline.DEFAULT_MODEL_COUNT = 1024
 ModelPipeline.DEFAULT_MESH_COUNT = ModelPipeline.DEFAULT_MODEL_COUNT * 64
 ModelPipeline.DEFAULT_CLUSTER_COUNT = ModelPipeline.DEFAULT_MESH_COUNT * 64
-ModelPipeline.DEFAULT_CLUSTER_SKINNED_BOUNDS_COUNT = ModelPipeline.DEFAULT_CLUSTER_COUNT
-	* 4
 ModelPipeline.DEFAULT_MODEL_INSTANCE_COUNT = 2048
 ModelPipeline.DEFAULT_MESH_INSTANCE_COUNT = ModelPipeline.DEFAULT_MODEL_INSTANCE_COUNT
 	* 16
@@ -162,12 +154,6 @@ function ModelPipeline:new(pipelineRuntime)
 		PipelineLOD.NODE_FORMAT,
 		{ shaderstorage = true },
 		ModelPipeline.DEFAULT_CLUSTER_COUNT
-	)
-
-	self.clustersSkinnedBoundsBuffer = PipelineBuffer(
-		ModelPipeline.SKINNED_CLUSTER_BOUNDS_FORMAT,
-		{ shaderstorage = true },
-		ModelPipeline.DEFAULT_CLUSTER_SKINNED_BOUNDS_COUNT
 	)
 
 	self.modelInstancesBuffer = PipelineBuffer(
@@ -349,7 +335,7 @@ function ModelPipeline:setModelMeshBLASIndexIndicesIndex(
 	local meshBLASIndexCounts = self.modelMeshBLASIndexCount[model]
 	if not meshBLASIndexCounts then
 		meshBLASIndexCounts = {}
-		self.modelMeshBLASIndexCount = meshBLASIndexCounts
+		self.modelMeshBLASIndexCount[model] = meshBLASIndexCounts
 	end
 
 	local indexCount = meshBLASIndexCounts[meshIndex]
@@ -489,7 +475,7 @@ function ModelPipeline:_updateModelBuffer(model)
 		if self.skinnedVertexBuffer:has(mesh) then
 			for j = 1, self:getPipelineConfig():getVertexFormatCountByRole("skinned") do
 				local vertexBufferInfo = self:getPipelineConfig()
-					:getVertexFormatByRole("skinned", i)
+					:getVertexFormatByRole("skinned", j)
 				local vertexData =
 					mesh:getVertexData(vertexBufferInfo:getBufferName())
 				if vertexData then
@@ -607,7 +593,6 @@ function ModelPipeline:_updateDirtyModels()
 	self.meshClustersBuffer:flush()
 	self.meshClusterGroupsBuffer:flush()
 	self.meshClusterNodesBuffer:flush()
-	self.clustersSkinnedBoundsBuffer:flush()
 end
 
 --- @private
@@ -656,7 +641,6 @@ function ModelPipeline:_updateModelInstancesHandle(instances)
 			self.meshesBuffer:getIndexCount(handle.model:get())
 
 		for j = 1, #handle.meshes do
-			local meshIndex = self.meshesBuffer
 			self.meshInstancesBuffer:set(
 				handle,
 				j,
@@ -681,7 +665,6 @@ function ModelPipeline:compact()
 	self.modelsBuffer:flush()
 	self.meshesBuffer:flush()
 	self.meshClustersBuffer:flush()
-	self.clustersSkinnedBoundsBuffer:flush()
 
 	self.staticVertexBuffer:compact()
 	self.skinnedVertexBuffer:compact()
