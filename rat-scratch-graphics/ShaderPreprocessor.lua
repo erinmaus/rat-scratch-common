@@ -1,5 +1,7 @@
 local Debug = require("rat-scratch-common").Debug
 local Path = require("rat-scratch-common").Path
+local BufferFormat = require("rat-scratch-graphics.Graphics3D.BufferFormat")
+local PixelFormat = require("rat-scratch-graphics.PixelFormat")
 local etlua = require("lib.etlua")
 local Text = require("rat-scratch-common").Text
 
@@ -286,6 +288,9 @@ local DEFAULT_VARIABLES = {
 	format = string.format,
 
 	Text = Text,
+
+	BufferFormat = BufferFormat,
+	PixelFormat = PixelFormat,
 }
 
 --- @private
