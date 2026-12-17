@@ -9,6 +9,7 @@ struct RatScratchPipelineModelInstance
 {
 	uint objectInstanceIndex;
 	uint modelIndex;
+	uvec2 meshInstanceIndexCount;
 };
 
 struct RatScratchPipelineMeshInstance
@@ -132,4 +133,5 @@ struct RatScratchPipelineDraw
 	uvec2 boneOffsetCount;
 	uint indexOffset;
 	uint cameraIndex;
+	uint drawIndex;
 };

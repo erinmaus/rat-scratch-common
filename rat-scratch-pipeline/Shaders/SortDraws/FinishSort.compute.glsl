@@ -41,4 +41,5 @@ void computemain()
 
 	uint sourceIndex = rat_SortedClusterElements[destinationIndex].drawIndex;
 	rat_OutputDraws[destinationIndex] = rat_InputDraws[sourceIndex];
+	rat_OutputDraws[destinationIndex].drawIndex = destinationIndex;
 }
