@@ -1,4 +1,5 @@
 local Object = require("rat-scratch-common").Object
+local Path = require("rat-scratch-common").Path
 local ResourceType = require("rat-scratch-resource").ResourceType
 local ShaderPreprocessor = require("rat-scratch-graphics").ShaderPreprocessor
 local ShaderResourceTypeCommon =
@@ -40,60 +41,47 @@ end
 local ShaderResourceType = Object(ResourceType)
 
 --- comment
---- @param args RatScratch.Pipeline.ShaderResourceType.ResourceArguments
+--- @param args RatScratch.Pipeline.ShaderResourceType.ResourceArguments | string
 --- @param parentPath string
 --- @return string ...
 function ShaderResourceType:resolvePath(args, parentPath)
-	if args.computeFilename then
-		return ResourceType.resolvePath(self, args.computeFilename, parentPath)
+	local rootPath, rootPaths = ShaderResourceTypeCommon.getResolveRoots(args)
+
+	if type(args) == "string" then
+		return Path.resolve(parentPath or "", args, rootPath, rootPaths)
+	elseif args.computeFilename then
+		return Path.resolve(
+			parentPath or "",
+			args.computeFilename,
+			rootPath,
+			rootPaths
+		)
 	elseif args.pixelFilename and args.vertexFilename then
-		return ResourceType.resolvePath(self, args.pixelFilename, parentPath),
-			ResourceType.resolvePath(self, args.vertexFilename, parentPath)
+		return Path.resolve(
+			parentPath or "",
+			args.pixelFilename,
+			rootPath,
+			rootPaths
+		),
+			Path.resolve(
+				parentPath or "",
+				args.vertexFilename,
+				rootPath,
+				rootPaths
+			)
 	elseif args.pixelFilename or args.vertexFilename then
-		return ResourceType.resolvePath(
-			self,
-			--- @diagnostic disable-next-line: param-type-mismatch
+		return Path.resolve(
+			parentPath or "",
 			args.pixelFilename or args.vertexFilename,
-			parentPath
+			rootPath,
+			rootPaths
 		)
 	end
 end
 
---- @param hint RatScratch.Pipeline.ShaderResourceType.Data
-function ShaderResourceType:createDefaultResource(hint)
-	if hint and hint.compute then
-		return {
-			compute = [[
-				void computemain()
-				{
-					// Nothing.
-				}
-			]],
-		}
-	end
-
-	return {
-		pixel = [[
-				#ifdef VERTEX
-
-				vec4 position(mat4 transform, vec4 p)
-				{
-					return transform * p;
-				}
-
-				#endif
-
-				#ifdef PIXEL
-
-				vec4 effect(vec4 color, Image image, vec2 textureCoordinates, vec2 screenCoordinates)
-				{
-					vec4 imageSample = texture(image, textureCoordinates);
-					return imageSample * color * vec4(1.0, 0.5, 0.5, 1.0);
-				}
-
-				#endif
-		]],
-	}
+--- @return boolean
+function ShaderResourceType:hasDefault()
+	return false
 end
 
 local SOURCES = {
@@ -156,14 +144,30 @@ end
 --- @param resource RatScratch.Resource.Resource<love.Shader>
 --- @param data RatScratch.Pipeline.ShaderResourceType.Data
 function ShaderResourceType:updateFromData(resource, data)
+	local success, result
 	if data.compute then
-		resource:set(love.graphics.newComputeShader(data.compute))
+		success, result = pcall(love.graphics.newComputeShader, data.compute)
 	else
-		resource:set(
-			love.graphics.newShader(data.pixel, data.vertex, { write = true })
+		success, result = pcall(
+			love.graphics.newShader,
+			data.pixel,
+			data.vertex,
+			{ write = true }
 		)
 	end
 
+	if not success then
+		error(
+			ShaderPreprocessor.resolveErrorMessage(
+				result,
+				data.pixel,
+				data.vertex,
+				data.compute
+			)
+		)
+	end
+
+	resource:set(result)
 	return resource
 end
 

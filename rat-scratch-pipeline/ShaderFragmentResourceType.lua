@@ -1,5 +1,6 @@
 local PATH = ...
 local Object = require("rat-scratch-common").Object
+local Path = require("rat-scratch-common").Path
 local ResourceType = require("rat-scratch-resource").ResourceType
 local ShaderPreprocessor = require("rat-scratch-graphics").ShaderPreprocessor
 local ShaderFragment = require("rat-scratch-pipeline.ShaderFragment")
@@ -35,16 +36,23 @@ end
 --- @overload fun(): RatScratch.Resource.ResourceType<love.Shader, RatScratch.Pipeline.ShaderFragmentResourceType.Data>
 local ShaderFragmentResourceType = Object(ResourceType)
 
---- @param args RatScratch.Pipeline.ShaderFragmentResourceType.ResourceArguments
+--- @param args RatScratch.Pipeline.ShaderFragmentResourceType.ResourceArguments | string
 --- @param parentPath string
---- @return string ...
+--- @return string
 function ShaderFragmentResourceType:resolvePath(args, parentPath)
-	return ResourceType.resolvePath(self, args.filename, parentPath)
+	local rootPath, rootPaths = ShaderResourceTypeCommon.getResolveRoots(args)
+
+	local filename = args
+	if type(args) == "table" then
+		filename = args.filename
+	end
+
+	return Path.resolve(parentPath or "", filename, rootPath, rootPaths)
 end
 
---- @param hint RatScratch.Pipeline.ShaderFragmentResourceType.Data
-function ShaderFragmentResourceType:createDefaultResource(hint)
-	return ShaderFragment("// nothin'")
+--- @return boolean
+function ShaderFragmentResourceType:hasDefault()
+	return false
 end
 
 --- @param filename table

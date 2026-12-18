@@ -87,54 +87,73 @@ function ResourceLoader.update()
 				--- @type integer
 				local id = event.resourceID
 
-				--- @type any
-				local data = event.resourceData
-
-				--- @type table<string, number>
-				local modifiedTimes = event.modifiedTimes
-
 				local resource = ResourceLoader.RESOURCE_ID_TO_RESOURCE[id]
 				if resource then
 					local resources = ResourceLoader.RESOURCES[resource.type]
+					local instance = resources.instance
 
-					local resourceResult
-					if not resource.resource then
-						local success, result = _call(
-							resources.instance.instantiateFromData,
-							resources.instance,
-							id,
-							data
+					--- @type table<string, number>
+					local modifiedTimes = event.modifiedTimes
+
+					if event.error and not instance:hasDefault() then
+						ResourceLoader._loadErroredResource(
+							resource,
+							modifiedTimes
 						)
-						if not success then
-							result = resources.instance:instantiateFromData(
-								id,
-								resources.instance:createDefaultResource(data)
-							)
-						end
-
-						resourceResult = result
 					else
-						local success, result = _call(
-							resources.instance.updateFromData,
-							resources.instance,
-							resource.resource,
-							data
-						)
-						if not success then
-							result = resources.instance:updateFromData(
-								resource.resource,
-								resources.instance:createDefaultResource(data)
-							)
+						--- @type any
+						local data = event.resourceData
+						if event.error then
+							data = instance:createDefaultResource()
 						end
 
-						resourceResult = result
-					end
+						local resourceResult
+						if not resource.resource then
+							local success, result = _call(
+								instance.instantiateFromData,
+								instance,
+								id,
+								data
+							)
+							if not success then
+								if instance:hasDefault() then
+									result = instance:instantiateFromData(
+										id,
+										instance:createDefaultResource(data)
+									)
+								else
+									result = resource.resource
+								end
+							end
 
-					ResourceLoader._loadResource(
-						resource,
-						resourceResult,
-						modifiedTimes
-					)
+							resourceResult = result
+						else
+							local success, result = _call(
+								instance.updateFromData,
+								instance,
+								resource.resource,
+								data
+							)
+							if not success then
+								if instance:hasDefault() then
+									result = instance:updateFromData(
+										resource.resource,
+										instance:createDefaultResource(data)
+									)
+								else
+									result = resource.resource
+								end
+							end
+
+							resourceResult = result
+						end
+
+						ResourceLoader._loadResource(
+							resource,
+							resourceResult,
+							modifiedTimes
+						)
+					end
 				else
 				end
 			elseif event.type == "reload" then
@@ -248,6 +267,19 @@ function ResourceLoader._loadResource(resource, value, modifiedTimes)
 
 	Table.clear(resource.modifiedTimes)
 	ResourceLoader._addResourceModifiedTimes(resource, modifiedTimes)
+
+	for parent in pairs(resource.parents) do
+		parent.reloading = math.max(parent.reloading - 1, 0)
+	end
+end
+
+--- @private
+--- @param resource RatScratch.Resource.ResourceLoader.Resource
+--- @param modifiedTimes table<string, integer>
+function ResourceLoader._loadErroredResource(resource, modifiedTimes)
+	ResourceLoader._addResourceModifiedTimes(resource, modifiedTimes)
+
+	resource.reloading = math.max(resource.reloading - 1, 0)
 
 	for parent in pairs(resource.parents) do
 		parent.reloading = math.max(parent.reloading - 1, 0)

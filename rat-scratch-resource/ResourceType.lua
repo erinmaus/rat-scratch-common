@@ -55,6 +55,11 @@ function ResourceType:createDefaultResource(hint)
 	return self:ABSTRACT()
 end
 
+--- @return boolean
+function ResourceType:hasDefault()
+	return true
+end
+
 --- @generic T
 --- @generic D
 --- @param self RatScratch.Resource.ResourceType<T, D>

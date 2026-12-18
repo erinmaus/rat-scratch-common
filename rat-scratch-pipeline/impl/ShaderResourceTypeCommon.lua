@@ -43,4 +43,14 @@ function ShaderResourceTypeCommon.mergePreprocessOptions(options)
 	return result
 end
 
+--- @param args string | table
+--- @return string?, table<string, string>?
+function ShaderResourceTypeCommon.getResolveRoots(args)
+	if type(args) ~= "table" or not args.options then
+		return nil, nil
+	end
+
+	return args.options.rootPath, args.options.rootPaths
+end
+
 return ShaderResourceTypeCommon

@@ -22,18 +22,19 @@ while isRunning do
 			resourceType = resourceType()
 		end
 
+		local args = ResourceArguments.decompress(event.filename)
+
 		local data, dependencies, otherResources
 		local success, a, b, c = xpcall(
 			resourceType.loadDataFromFile,
 			debug.traceback,
 			resourceType,
-			ResourceArguments.decompress(event.filename)
+			args
 		)
 		if not success then
 			-- TODO: log error message somehow ("a")
 			print(a)
-			data = resourceType:createDefaultResource()
-			dependencies = { resourceType:resolvePath(event.filename) }
+			dependencies = { resourceType:resolvePath(args) }
 		else
 			data, dependencies, otherResources = a, b, c
 		end
@@ -72,6 +73,7 @@ while isRunning do
 			type = "load",
 			resourceID = event.resourceID,
 			resourceData = data,
+			error = not success,
 			modifiedTimes = modifiedTimes,
 		})
 	elseif event.type == "peek" then
