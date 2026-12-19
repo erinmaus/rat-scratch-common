@@ -1,11 +1,11 @@
 #include "@Pipeline/Common/GetComponent.template.glsl"
 #include "@Pipeline/Common/Sentinel.common.glsl"
 
-<% for _, lightModel in ipairs(lightModels) do -%>
+<% if material then -%>
 
 struct RatScratchPipelineMaterialProperties
 {
-	<% for _, field in ipairs(lightModel.fields) do -%>
+	<% for _, field in ipairs(material.fields) do -%>
 
 	<%- field.type -%> <%- field.name -%>;
 
@@ -14,7 +14,7 @@ struct RatScratchPipelineMaterialProperties
 
 void ratClearMaterialProperties(out RatScratchPipelineMaterialProperties properties)
 {
-	<% for _, field in ipairs(lightModel.fields) do -%>
+	<% for _, field in ipairs(material.fields) do -%>
 
 	<% if field.scalar then -%>
 
@@ -33,9 +33,6 @@ void ratClearMaterialProperties(out RatScratchPipelineMaterialProperties propert
 	<% end -%>
 	<% end -%>
 }
-
-<% end -%>
-<% for _, material in ipairs(materials) do -%>
 
 const uint RAT_SCRATCH_<%- Text.camelCaseToUpperSnakeCase(material.name) -%>_OVERFLOW_COMPONENTS = <%- material.properties.reservedComponents -%>u;
 

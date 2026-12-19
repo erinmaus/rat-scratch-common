@@ -81,20 +81,46 @@ local PixelFormat = require("rat-scratch-graphics").PixelFormat
 ---   overflow: RatScratch.Pipeline.MaterialPipeline.MaterialPropertyShaderVariable[],
 --- }
 
---- @alias RatScratch.Pipeline.MaterialPipeline.MaterialShaderVariables {
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialSchemaUniform {
+---   name: string,
+---   format: RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionUniformFormat,
+---   value: number[],
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialSchemaDefinition {
+---   name: string,
+---   extends: string?,
+---   uniforms: RatScratch.Pipeline.MaterialPipeline.MaterialSchemaUniform[],
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.ShadePropertiesShaderVariables {
+---   material: RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariables,
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialsShaderVariables {
 ---   materials: {
 ---     name: string,
 ---     parent: string,
 ---     source: { vertex?: string, fragment?: string },
 ---   }[],
----   lightModels: {
----     name: string,
----     fields: { name: string, type: string, scalarType: string, scalar: boolean, values: number[] }[],
----   }[],
 --- }
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariables {
 ---   material: { properties: table<string, boolean>, defaults: table<string, number | number[]> },
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariablesField {
+---   name: string,
+---   type: string,
+---   scalarType: string,
+---   scalar: boolean,
+---   values: string[],
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariables {
+---   name: string,
+---   fields: RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariablesField[],
+---   properties: RatScratch.Pipeline.MaterialPipeline.MaterialPropertiesShaderVariables,
 --- }
 
 --- @class RatScratch.Pipeline.MaterialPipeline : RatScratch.Pipeline.impl.Pipeline
@@ -315,7 +341,7 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @return table
+--- @return RatScratch.Pipeline.MaterialPipeline.MaterialSchemaDefinition
 function MaterialPipeline:_getMaterialSchemaDefinition(material)
 	local uniforms = Table.new(material:getUniformCount())
 	for index = 1, material:getUniformCount() do
@@ -544,53 +570,71 @@ function MaterialPipeline:_registerMaterialLightModelPair(material, lightModel)
 end
 
 --- @private
+--- @param materialIndex integer
 --- @param lightModel RatScratch.Pipeline.LightModel
---- @return table
-function MaterialPipeline:_getLightModelPropertiesData(lightModel)
+--- @return RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariables
+function MaterialPipeline:_generateMaterialFieldShaderVariables(
+	material,
+	materialIndex,
+	lightModel
+)
 	local lightModelProperties = self:getPipelineConfig()
 		:getLightModelProperties()
+	local properties = self:_getMaterialProperties(material)
 	local fields = {}
 
 	for propertyIndex = 1, lightModelProperties:getPropertyCount() do
 		local propertyName = lightModelProperties:getPropertyName(propertyIndex)
-		local unpackedFormat =
-			lightModelProperties:getPropertyUnpackedFormat(propertyName)
-		local componentCount =
-			BufferFormat.getFormatComponentCount(unpackedFormat)
 
-		local values = {}
-		for componentIndex = 1, componentCount do
-			values[componentIndex] = lightModelProperties:getPropertyValueComponent(
-				propertyName,
-				componentIndex
-			) or 0
+		if
+			properties[propertyName] and lightModel:hasProperty(propertyName)
+		then
+			local unpackedFormat =
+				lightModelProperties:getPropertyUnpackedFormat(propertyName)
+			local componentCount =
+				BufferFormat.getFormatComponentCount(unpackedFormat)
+
+			local values = {}
+			for componentIndex = 1, componentCount do
+				values[componentIndex] = lightModelProperties:getPropertyValueComponent(
+					propertyName,
+					componentIndex
+				) or 0
+			end
+
+			table.insert(fields, {
+				name = propertyName,
+				type = BufferFormat.getFormatShaderType(unpackedFormat),
+				scalarType = BufferFormat.getFormatShaderType(
+					BufferFormat.getFormatScalar(unpackedFormat)
+				),
+				scalar = componentCount == 1,
+				values = values,
+			})
 		end
-
-		table.insert(fields, {
-			name = propertyName,
-			type = BufferFormat.getFormatShaderType(unpackedFormat),
-			scalarType = BufferFormat.getFormatShaderType(
-				BufferFormat.getFormatScalar(unpackedFormat)
-			),
-			scalar = componentCount == 1,
-			values = values,
-		})
 	end
 
 	return {
-		name = lightModel:getName(),
+		name = material:getName(),
 		fields = fields,
+		properties = self:_generateMaterialPropertiesShaderVariables(
+			material,
+			materialIndex
+		),
 	}
 end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param materialIndex integer
---- @return table
-function MaterialPipeline:_generateMaterialPropertiesShaderVariables(material, materialIndex)
+--- @return RatScratch.Pipeline.MaterialPipeline.MaterialPropertiesShaderVariables
+function MaterialPipeline:_generateMaterialPropertiesShaderVariables(
+	material,
+	materialIndex
+)
 	local lightModelProperties = self:getPipelineConfig()
 		:getLightModelProperties()
-	local materialProperties = self:_getMaterialProperties(material)
+	local properties = self:_getMaterialProperties(material)
 
 	local packed = {}
 	local stores = {}
@@ -613,7 +657,7 @@ function MaterialPipeline:_generateMaterialPropertiesShaderVariables(material, m
 
 			if
 				not propertyName:match("^builtin::")
-				and materialProperties[propertyName]
+				and properties[propertyName]
 			then
 				local transform =
 					lightModelProperties:getPropertyTransformTo(propertyName)
@@ -653,7 +697,7 @@ function MaterialPipeline:_generateMaterialPropertiesShaderVariables(material, m
 		local propertyName = lightModelProperties:getPropertyName(propertyIndex)
 
 		if
-			materialProperties[propertyName]
+			properties[propertyName]
 			and lightModelProperties:getPropertyStorage(propertyName)
 				== "gbuffer"
 		then
@@ -679,7 +723,7 @@ function MaterialPipeline:_generateMaterialPropertiesShaderVariables(material, m
 	for propertyIndex = 1, lightModelProperties:getPropertyCount() do
 		local propertyName = lightModelProperties:getPropertyName(propertyIndex)
 
-		if materialProperties[propertyName] then
+		if properties[propertyName] then
 			local unpackedFormat =
 				lightModelProperties:getPropertyUnpackedFormat(propertyName)
 			local packedFormat =
@@ -837,6 +881,29 @@ function MaterialPipeline:_generateMaterialLightModelShaderVariables(material)
 			defaults = defaults,
 		},
 	}
+end
+
+--- @private
+--- @param lightModelName string
+--- @return string
+function MaterialPipeline._getShadeTypesVirtualPath(lightModelName)
+	return ("generated:/Pipeline/Path/Opaque/Shade/%s/Types.common.glsl"):format(
+		lightModelName
+	)
+end
+
+--- @private
+--- @param lightModelName string
+--- @param materialName string
+--- @return string
+function MaterialPipeline._getShadePropertiesVirtualPath(
+	lightModelName,
+	materialName
+)
+	return ("generated:/Pipeline/Path/Opaque/Shade/%s/%s/Properties.common.glsl"):format(
+		lightModelName,
+		materialName
+	)
 end
 
 --- @private
@@ -1010,7 +1077,7 @@ function MaterialPipeline:_isAParentOfB(a, b)
 end
 
 --- @private
---- @return RatScratch.Pipeline.MaterialPipeline.MaterialShaderVariables
+--- @return RatScratch.Pipeline.MaterialPipeline.MaterialsShaderVariables
 function MaterialPipeline:_generateMaterialsShaderVariables()
 	local materials = {}
 
@@ -1053,13 +1120,7 @@ function MaterialPipeline:_generateMaterialsShaderVariables()
 		table.insert(materials, materialInfo)
 	end
 
-	local lightModels = {}
-	for i = 1, self:getLightModelCount() do
-		lightModels[i] =
-			self:_getLightModelPropertiesData(self:getLightModelByIndex(i))
-	end
-
-	return { materials = materials, lightModels = lightModels }
+	return { materials = materials }
 end
 
 --- @private
@@ -1121,6 +1182,37 @@ function MaterialPipeline:_getSchemaVirtualPaths()
 end
 
 --- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param materialIndex integer
+--- @param lightModel RatScratch.Pipeline.LightModel
+--- @return RatScratch.Pipeline.MaterialPipeline.ShadePropertiesShaderVariables
+function MaterialPipeline:_generateShadePropertiesShaderVariables(
+	material,
+	materialIndex,
+	lightModel
+)
+	return {
+		material = self:_generateMaterialFieldShaderVariables(
+			material,
+			materialIndex,
+			lightModel
+		),
+	}
+end
+
+--- @private
+--- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @param virtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
+--- @return RatScratch.Graphics.ShaderPreprocessOptions
+function MaterialPipeline:_generateRasterShaderConfig(baseConfig, virtualPaths)
+	return {
+		rootPath = baseConfig.rootPath,
+		rootPaths = baseConfig.rootPaths,
+		virtualPaths = virtualPaths,
+	}
+end
+
+--- @private
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
 --- @param variables table
 --- @param schemaVirtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
@@ -1137,6 +1229,62 @@ function MaterialPipeline:_getMaterialTemplateShaderConfig(
 		variables = variables,
 		dependencies = true,
 	}
+end
+
+--- @private
+--- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @param variables table
+--- @param schemaVirtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
+--- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+function MaterialPipeline:_rebuildShadeTemplateShaders(
+	baseConfig,
+	variables,
+	schemaVirtualPaths
+)
+	local result = {}
+
+	local typesByLightModelName = {}
+
+	for materialIndex, material in ipairs(self.materialsByIndex) do
+		local lightModel = self.lightModelByMaterial[material]
+
+		local typesPath =
+			MaterialPipeline._getShadeTypesVirtualPath(lightModel:getName())
+
+		if not typesByLightModelName[typesPath] then
+			typesByLightModelName[typesPath] = true
+
+			result[typesPath] = self:_rebuildMaterialTemplateShader(
+				"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
+				self:_getMaterialTemplateShaderConfig(
+					baseConfig,
+					{},
+					schemaVirtualPaths
+				)
+			)
+		end
+
+		local variables = self:_generateShadePropertiesShaderVariables(
+			material,
+			materialIndex,
+			lightModel
+		)
+
+		result[MaterialPipeline._getShadePropertiesVirtualPath(
+			lightModel:getName(),
+			material:getName()
+		)] =
+			self:_rebuildMaterialTemplateShader(
+				"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
+				self:_getMaterialTemplateShaderConfig(
+					baseConfig,
+					variables,
+					schemaVirtualPaths
+				)
+			)
+	end
+
+	return result
 end
 
 --- @private
@@ -1275,12 +1423,7 @@ function MaterialPipeline:_rebuildDeferredShaders(
 	baseConfig,
 	virtualPaths
 )
-	--- @type RatScratch.Graphics.ShaderPreprocessOptions
-	local config = {
-		rootPath = baseConfig.rootPath,
-		rootPaths = baseConfig.rootPaths,
-		virtualPaths = virtualPaths,
-	}
+	local config = self:_generateRasterShaderConfig(baseConfig, virtualPaths)
 
 	return {
 		draw = self:getPipelineRuntime():loadShader(
@@ -1315,12 +1458,7 @@ function MaterialPipeline:_rebuildForwardShaders(
 	virtualPaths,
 	technique
 )
-	--- @type RatScratch.Graphics.ShaderPreprocessOptions
-	local config = {
-		rootPath = baseConfig.rootPath,
-		rootPaths = baseConfig.rootPaths,
-		virtualPaths = virtualPaths,
-	}
+	local config = self:_generateRasterShaderConfig(baseConfig, virtualPaths)
 
 	return {
 		draw = self:getPipelineRuntime():loadShader(
@@ -1348,12 +1486,7 @@ function MaterialPipeline:_rebuildDepthShaders(
 	virtualPaths,
 	technique
 )
-	--- @type RatScratch.Graphics.ShaderPreprocessOptions
-	local config = {
-		rootPath = baseConfig.rootPath,
-		rootPaths = baseConfig.rootPaths,
-		virtualPaths = virtualPaths,
-	}
+	local config = self:_generateRasterShaderConfig(baseConfig, virtualPaths)
 
 	return {
 		draw = self:getPipelineRuntime():loadShader(
@@ -1381,12 +1514,7 @@ function MaterialPipeline:_rebuildShadowDepthShaders(
 	virtualPaths,
 	technique
 )
-	--- @type RatScratch.Graphics.ShaderPreprocessOptions
-	local config = {
-		rootPath = baseConfig.rootPath,
-		rootPaths = baseConfig.rootPaths,
-		virtualPaths = virtualPaths,
-	}
+	local config = self:_generateRasterShaderConfig(baseConfig, virtualPaths)
 
 	return {
 		draw = self:getPipelineRuntime():loadShader(
@@ -1414,12 +1542,7 @@ function MaterialPipeline:_rebuildVisibilityShaders(
 	virtualPaths,
 	technique
 )
-	--- @type RatScratch.Graphics.ShaderPreprocessOptions
-	local config = {
-		rootPath = baseConfig.rootPath,
-		rootPaths = baseConfig.rootPaths,
-		virtualPaths = virtualPaths,
-	}
+	local config = self:_generateRasterShaderConfig(baseConfig, virtualPaths)
 
 	return {
 		draw = self:getPipelineRuntime():loadShader(
@@ -1519,6 +1642,7 @@ function MaterialPipeline:_rebuildShaders(qualityPreset, baseConfig)
 end
 
 --- @private
+--- @return RatScratch.Graphics.ShaderPreprocessOptions
 function MaterialPipeline:_getShaderPreprocessorBaseConfig()
 	self.baseConfig = self.baseConfig
 		or {
@@ -1578,16 +1702,6 @@ function MaterialPipeline:_buildVirtualShaders()
 	then
 		return false
 	end
-
-	deferredShaders["generated:/Pipeline/MaterialProperties/MaterialProperties.common.glsl"] =
-		self:_rebuildMaterialTemplateShader(
-			"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
-			self:_getMaterialTemplateShaderConfig(
-				baseConfig,
-				variables,
-				schemaVirtualPaths
-			)
-		)
 
 	local evaluateShaders = self:_rebuildMaterialLightModelShaders(baseConfig)
 	for filename, shaderFragmentResource in pairs(evaluateShaders) do
@@ -1687,6 +1801,7 @@ function MaterialPipeline:_flushMaterialInstances()
 end
 
 --- @private
+--- @return boolean
 function MaterialPipeline:_getIsVirtualShaderPoolReady()
 	if self.virtualShaders == nil then
 		return false
