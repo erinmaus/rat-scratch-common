@@ -105,6 +105,7 @@ local PixelFormat = require("rat-scratch-graphics").PixelFormat
 --- @field private materialToIndex table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
 --- @field private materialInstancesByIndex RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance[]
 --- @field private materialInstancesBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
+--- @field private materialDefinitionsBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Graphics3D.PipelineMaterial>
 --- @field private propertySchemas RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry
 --- @field private lightModels RatScratch.Pipeline.LightModel[]
 --- @field private lightModelsByName table<string, RatScratch.Pipeline.LightModel>
@@ -129,6 +130,13 @@ MaterialPipeline.MATERIAL_INSTANCES_FORMAT = {
 
 MaterialPipeline.DEFAULT_MATERIAL_INSTANCES_COUNT = 1024
 
+MaterialPipeline.DEFAULT_MATERIAL_DEFINITIONS_COUNT = 1024
+
+MaterialPipeline.MATERIAL_DEFINITIONS_FORMAT = {
+	{ location = 0, name = "lightModelIndex", format = "uint32" },
+	{ location = 1, name = "reservedComponents", format = "uint32" },
+}
+
 --- @param pipelines RatScratch.Pipeline.Pipelines
 function MaterialPipeline:new(pipelines)
 	Pipeline.new(self, pipelines)
@@ -148,6 +156,12 @@ function MaterialPipeline:new(pipelines)
 		MaterialPipeline.MATERIAL_INSTANCES_FORMAT,
 		{ shaderstorage = true },
 		MaterialPipeline.DEFAULT_MATERIAL_INSTANCES_COUNT
+	)
+
+	self.materialDefinitionsBuffer = PipelineBuffer(
+		MaterialPipeline.MATERIAL_DEFINITIONS_FORMAT,
+		{ shaderstorage = true },
+		MaterialPipeline.DEFAULT_MATERIAL_DEFINITIONS_COUNT
 	)
 
 	self.lightModelByMaterial = {}
@@ -202,6 +216,13 @@ function MaterialPipeline:bind(shader, qualityPreset)
 		shader:send(
 			"rat_MaterialInstancesBuffer",
 			self.materialInstancesBuffer:getBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_MaterialDefinitionsBuffer") then
+		shader:send(
+			"rat_MaterialDefinitionsBuffer",
+			self.materialDefinitionsBuffer:getBuffer()
 		)
 	end
 end
@@ -259,6 +280,15 @@ function MaterialPipeline:addMaterial(material)
 
 	self.lightModelByMaterial[material] = defaultLightModel
 	self:_registerMaterialLightModelPair(material, defaultLightModel)
+
+	self.materialDefinitionsBuffer:register(material, 1)
+	self.materialDefinitionsBuffer:set(
+		material,
+		1,
+		1,
+		self.lightModelsToIndex[defaultLightModel] - 1,
+		self:_calculateMaterialReservedComponents(material)
+	)
 
 	local schema = self.propertySchemas:registerSchema(
 		self:_getMaterialSchemaDefinition(material)
@@ -333,6 +363,11 @@ function MaterialPipeline:registerLightModel(definition)
 			self:_registerLightModelInstanceEntryPair(material, lightModel)
 		end
 	end
+end
+
+--- @return integer
+function MaterialPipeline:getMaterialCount()
+	return #self.materialsByIndex
 end
 
 --- @return integer
@@ -1536,6 +1571,7 @@ end
 --- @private
 function MaterialPipeline:_flushMaterialInstances()
 	self.propertySchemas:update()
+	self.materialDefinitionsBuffer:flush()
 
 	for _, materialInstance in ipairs(self.materialInstancesByIndex) do
 		self:_rebuildMaterialInstanceUniforms(materialInstance)

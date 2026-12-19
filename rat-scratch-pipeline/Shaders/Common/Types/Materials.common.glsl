@@ -9,3 +9,9 @@ struct RatScratchPipelineMaterialInstance
 	uvec2 propertyIndexCount;
 	uint lightModelInstanceIndex;
 };
+
+struct RatScratchPipelineMaterialDefinition
+{
+	uint lightModelIndex;
+	uint reservedComponents;
+};

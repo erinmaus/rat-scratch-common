@@ -11,6 +11,7 @@ local World = require("rat-scratch-pipeline.World")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local FilteredCullResult = require("rat-scratch-pipeline.FilteredCullResult")
 local IndirectDraw = require("rat-scratch-pipeline.IndirectDraw")
+local OpaqueBinResult = require("rat-scratch-pipeline.OpaqueBinResult")
 local PostProcess = require("rat-scratch-pipeline.PostProcess")
 local ReflectionProbePipeline =
 	require("rat-scratch-pipeline.ReflectionProbePipeline")
@@ -84,6 +85,28 @@ function PipelineRenderer:new(pipelineRuntime)
 		"@Pipeline/SortDraws/FinishSort.compute.glsl",
 		pipelineRuntime:getDefaultQualityPreset()
 	)
+
+	local variables = {
+		scanBlockSize = OpaqueBinResult.SCAN_BLOCK_SIZE,
+	}
+
+	self.scanPixelsShader = pipelineRuntime:loadComputeShader(
+		"@Pipeline/Bin/ScanPixels.template.glsl",
+		pipelineRuntime:getDefaultQualityPreset(),
+		{ variables = variables }
+	)
+
+	self.scanBlocksShader = pipelineRuntime:loadComputeShader(
+		"@Pipeline/Bin/ScanBlocks.template.glsl",
+		pipelineRuntime:getDefaultQualityPreset(),
+		{ variables = variables }
+	)
+
+	self.applyOffsetsShader = pipelineRuntime:loadComputeShader(
+		"@Pipeline/Bin/ApplyOffsets.template.glsl",
+		pipelineRuntime:getDefaultQualityPreset(),
+		{ variables = variables }
+	)
 end
 
 function PipelineRenderer:getWorld()
@@ -129,6 +152,20 @@ function PipelineRenderer:_bindSceneUniforms(shader, scene, qualityPreset)
 	reflection:bind(shader, qualityPreset)
 
 	scene:bind(shader, qualityPreset)
+end
+
+do
+	local _screenSize = { 0, 0 }
+
+	--- @private
+	--- @param shader love.Shader
+	--- @param width integer
+	--- @param height integer
+	function PipelineRenderer._sendScreenSize(shader, width, height)
+		local screenSize = _screenSize
+		screenSize[1], screenSize[2] = width, height
+		shader:send("rat_ScreenSize", screenSize)
+	end
 end
 
 --- @private
@@ -558,6 +595,148 @@ function PipelineRenderer:sort(qualityPreset, scene, result)
 	self:_prepareSort(qualityPreset, scene, result)
 	self:_sort(result)
 	self:_finishSort(result)
+end
+
+--- @param qualityPreset string
+--- @param result RatScratch.Pipeline.OpaqueBinResult
+--- @param scanChain RatScratch.Pipeline.ScanChain
+--- @return boolean
+function PipelineRenderer:scan(qualityPreset, result, scanChain)
+	assert(
+		Object.isDerived(OpaqueBinResult, Object.getType(result)),
+		"result must be a RatScratch.Pipeline.OpaqueBinResult"
+	)
+
+	if
+		not scanChain:getIsReady()
+		or not self.scanPixelsShader:getIsReady()
+		or not self.scanBlocksShader:getIsReady()
+		or not self.applyOffsetsShader:getIsReady()
+	then
+		return false
+	end
+
+	assert(
+		result:getIsReady(),
+		"opaque bin result must be resized before scanning"
+	)
+
+	assert(result:getGBuffer() ~= nil, "opaque bin result has no g-buffer")
+
+	scanChain:dispatchCountScan(
+		result:getMaterialPixelCountsBuffer(),
+		result:getMaterialCount()
+	)
+	scanChain:dispatchCountScan(
+		result:getLightModelInstancePixelCountsBuffer(),
+		result:getLightModelInstanceCount()
+	)
+	self:_binOpaqueOverflowBases(qualityPreset, result)
+
+	return true
+end
+
+--- @private
+--- @param qualityPreset string
+--- @param result RatScratch.Pipeline.OpaqueBinResult
+function PipelineRenderer:_binOpaqueOverflowBases(qualityPreset, result)
+	local width = result:getWidth()
+	local height = result:getHeight()
+	local cameraCount = result:getCameraCount()
+	local pixelCount = width * height * cameraCount
+	local blockCount = math.ceil(pixelCount / OpaqueBinResult.SCAN_BLOCK_SIZE)
+
+	local scanPixelsShader = self.scanPixelsShader:get()
+	self:_bindWorldUniforms(scanPixelsShader, qualityPreset)
+
+	local pointer = result:getGBufferMaterialBuiltinPointer()
+
+	if scanPixelsShader:hasUniform("rat_GBufferBuiltin") then
+		scanPixelsShader:send(
+			"rat_GBufferBuiltin",
+			pointer.renderBuffer:getCanvas(pointer.canvas)
+		)
+	end
+
+	if scanPixelsShader:hasUniform("rat_PrefixSumScratchBuffer") then
+		scanPixelsShader:send(
+			"rat_PrefixSumScratchBuffer",
+			result:getPrefixSumScratchBuffer()
+		)
+	end
+
+	if scanPixelsShader:hasUniform("rat_PrefixSumBlockSumsBuffer") then
+		scanPixelsShader:send(
+			"rat_PrefixSumBlockSumsBuffer",
+			result:getPrefixSumBlockSumsBuffer()
+		)
+	end
+
+	PipelineRenderer._sendScreenSize(scanPixelsShader, width, height)
+
+	if scanPixelsShader:hasUniform("rat_CameraCount") then
+		scanPixelsShader:send("rat_CameraCount", cameraCount)
+	end
+
+	love.graphics.dispatchThreadgroups(scanPixelsShader, blockCount, 1, 1)
+
+	local scanBlocksShader = self.scanBlocksShader:get()
+
+	if scanBlocksShader:hasUniform("rat_PrefixSumBlockSumsBuffer") then
+		scanBlocksShader:send(
+			"rat_PrefixSumBlockSumsBuffer",
+			result:getPrefixSumBlockSumsBuffer()
+		)
+	end
+
+	if scanBlocksShader:hasUniform("rat_BlockCount") then
+		scanBlocksShader:send("rat_BlockCount", blockCount)
+	end
+
+	love.graphics.dispatchThreadgroups(scanBlocksShader, 1, 1, 1)
+
+	local applyOffsetsShader = self.applyOffsetsShader:get()
+	self:_bindWorldUniforms(applyOffsetsShader, qualityPreset)
+
+	if applyOffsetsShader:hasUniform("rat_GBufferBuiltin") then
+		applyOffsetsShader:send(
+			"rat_GBufferBuiltin",
+			pointer.renderBuffer:getCanvas(pointer.canvas)
+		)
+	end
+
+	if applyOffsetsShader:hasUniform("rat_PrefixSumScratchBuffer") then
+		applyOffsetsShader:send(
+			"rat_PrefixSumScratchBuffer",
+			result:getPrefixSumScratchBuffer()
+		)
+	end
+
+	if applyOffsetsShader:hasUniform("rat_PrefixSumBlockSumsBuffer") then
+		applyOffsetsShader:send(
+			"rat_PrefixSumBlockSumsBuffer",
+			result:getPrefixSumBlockSumsBuffer()
+		)
+	end
+
+	PipelineRenderer._sendScreenSize(applyOffsetsShader, width, height)
+
+	if applyOffsetsShader:hasUniform("rat_CameraCount") then
+		applyOffsetsShader:send("rat_CameraCount", cameraCount)
+	end
+
+	if applyOffsetsShader:hasUniform("rat_PixelCount") then
+		applyOffsetsShader:send("rat_PixelCount", pixelCount)
+	end
+
+	if applyOffsetsShader:hasUniform("rat_MaterialOverflowCapacity") then
+		applyOffsetsShader:send(
+			"rat_MaterialOverflowCapacity",
+			result:getOverflowCapacity()
+		)
+	end
+
+	love.graphics.dispatchThreadgroups(applyOffsetsShader, blockCount, 1, 1)
 end
 
 --- @param shader love.Shader

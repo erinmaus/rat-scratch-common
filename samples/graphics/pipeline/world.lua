@@ -723,6 +723,11 @@ function demo.draw()
 		demo.scene,
 		demo.opaqueSortedCullResult
 	)
+	demo.renderer:sort(
+		demo.runtime:getDefaultQualityPreset(),
+		demo.scene,
+		demo.maskSortedCullResult
+	)
 	demo.renderer:draw(demo.visibilityRenderPass)
 	demo.renderer:draw(demo.opaqueForwardRenderPass)
 	demo.renderer:draw(demo.blendForwardRenderPass)
