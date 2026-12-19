@@ -54,15 +54,18 @@ void computemain()
 	}
 
 	uint materialIndex = rat_MaterialInstances[builtin.r].materialDefinitionIndex;
-	uint lightModelIndex = rat_MaterialDefinitions[materialIndex].lightModelIndex;
+	uint lightModelInstanceIndex = rat_MaterialInstances[builtin.r].lightModelInstanceIndex;
 
 	uint materialSlot = rat_MaterialPixelCounts[materialIndex].offset +
 						atomicAdd(rat_MaterialPixelCounts[materialIndex].currentCount, 1u);
 	rat_MaterialPixelIndices[materialSlot] =
 		coordinateToIndex(uvec3(pixel), uvec3(rat_ScreenSize.x, rat_ScreenSize.y, rat_CameraCount));
 
-	uint lightModelSlot = rat_LightModelInstancePixelCounts[lightModelIndex].offset +
-						  atomicAdd(rat_LightModelInstancePixelCounts[lightModelIndex].currentCount, 1u);
-	rat_LightModelPixelIndices[lightModelSlot] =
-		coordinateToIndex(uvec3(pixel), uvec3(rat_ScreenSize.x, rat_ScreenSize.y, rat_CameraCount));
+	if (lightModelInstanceIndex != RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		uint lightModelSlot = rat_LightModelInstancePixelCounts[lightModelInstanceIndex].offset +
+							  atomicAdd(rat_LightModelInstancePixelCounts[lightModelInstanceIndex].currentCount, 1u);
+		rat_LightModelPixelIndices[lightModelSlot] =
+			coordinateToIndex(uvec3(pixel), uvec3(rat_ScreenSize.x, rat_ScreenSize.y, rat_CameraCount));
+	}
 }

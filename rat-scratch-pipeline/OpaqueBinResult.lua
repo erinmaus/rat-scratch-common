@@ -40,6 +40,10 @@ OpaqueBinResult.PIXEL_INDEX_FORMAT = {
 
 OpaqueBinResult.SCAN_BLOCK_SIZE = 256
 
+--- @alias RatScratch.Pipeline.OpaqueBinResult.ScanShaderVariables {
+---   scanBlockSize: integer,
+--- }
+
 --- @alias RatScratch.Pipeline.OpaqueBinResult.ScanChainVariables {
 ---   chunkWidth: integer,
 ---   tailWidth: integer,

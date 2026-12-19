@@ -55,10 +55,13 @@ void computemain()
 
 	uint materialInstanceIndex = meshInstance.materialInstanceIndex;
 	uint materialIndex = rat_MaterialInstances[materialInstanceIndex].materialDefinitionIndex;
-	uint lightModelIndex = rat_MaterialDefinitions[materialIndex].lightModelIndex;
+	uint lightModelInstanceIndex = rat_MaterialInstances[materialInstanceIndex].lightModelInstanceIndex;
 
 	imageStore(rat_GBufferBuiltin, pixel, uvec4(materialInstanceIndex, 0u, 0u, 0u));
 
 	atomicAdd(rat_MaterialPixelCounts[materialIndex].currentCount, 1u);
-	atomicAdd(rat_LightModelInstancePixelCounts[lightModelIndex].currentCount, 1u);
+	if (lightModelInstanceIndex != RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		atomicAdd(rat_LightModelInstancePixelCounts[lightModelInstanceIndex].currentCount, 1u);
+	}
 }
