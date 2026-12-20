@@ -21,6 +21,8 @@ local PipelineMaterialInstance =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialInstance")
 local PipelineMaterialInstanceEvent =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialInstanceEvent")
+local PipelineMaterialShaderSource =
+	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialShaderSource")
 local RatScratchModule = require("lib.rat-scratch-module")
 local json = require("lib.json")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
@@ -133,6 +135,12 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 ---   source: string,
 --- }
 
+--- @alias RatScratch.Pipeline.MaterialPipeline.AncestorEntryShaderVariables {
+---   name: string,
+---   parent: string?,
+---   source: string?,
+--- }
+
 --- @alias RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariablesField {
 ---   name: string,
 ---   type: string,
@@ -148,12 +156,19 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- }
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShadeShaderVariables {
----   material: { name: string },
+---   material: {
+---     name: string,
+---     vertex: {
+---       outputs: RatScratch.Pipeline.MaterialPipeline.ShadeVertexOutputShaderVariables[],
+---       builders: RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables[],
+---     },
+---     ancestors: {
+---       apply: RatScratch.Pipeline.MaterialPipeline.AncestorEntryShaderVariables[],
+---     },
+---   },
 ---   typesPath: string,
 ---   path: { properties: string },
 ---   attachments: RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[],
----   vertexOutputs: RatScratch.Pipeline.MaterialPipeline.ShadeVertexOutputShaderVariables[],
----   buildFunctions: RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables[],
 --- }
 
 --- @class RatScratch.Pipeline.MaterialPipeline : RatScratch.Pipeline.impl.Pipeline
@@ -1152,7 +1167,20 @@ function MaterialPipeline:_generateShadeShaderVariables(material)
 	)
 
 	return {
-		material = { name = material:getName() },
+		material = {
+			name = material:getName(),
+			vertex = {
+				outputs = self:_generateShadeVertexOutputsShaderVariables(
+					material
+				),
+				builders = self:_generateMaterialBuildFunctionsShaderVariables(
+					material
+				),
+			},
+			ancestors = {
+				apply = self:_generateShadeAncestors(material),
+			},
+		},
 		typesPath = MaterialPipeline._getShadeTypesIncludePath(
 			lightModel:getName()
 		),
@@ -1163,12 +1191,6 @@ function MaterialPipeline:_generateShadeShaderVariables(material)
 			),
 		},
 		attachments = self:_generateGBufferAttachmentShaderVariables(),
-		vertexOutputs = self:_generateShadeVertexOutputsShaderVariables(
-			material
-		),
-		buildFunctions = self:_generateMaterialBuildFunctionsShaderVariables(
-			material
-		),
 	}
 end
 

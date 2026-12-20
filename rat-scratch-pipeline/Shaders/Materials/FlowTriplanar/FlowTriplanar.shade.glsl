@@ -5,6 +5,8 @@
 void ratApplyMaterial(in RatScratchPipelineVertexOutput fragment, in RatScratchPipelineDraw draw,
 					  inout RatScratchPipelineMaterialProperties result)
 {
+	ratApplyParentMaterial(fragment, draw, result);
+
 	RatScratchFlowTriplanarMaterialProperties materialProperties;
 	ratGetFlowTriplanarMaterialProperties(ratGetMaterialPropertyUniformsBase(draw), materialProperties);
 
