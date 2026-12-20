@@ -25,6 +25,7 @@ local RatScratchModule = require("lib.rat-scratch-module")
 local json = require("lib.json")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local PixelFormat = require("rat-scratch-graphics").PixelFormat
+local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShaderPass
 --- | "deferred"
@@ -109,6 +110,29 @@ local PixelFormat = require("rat-scratch-graphics").PixelFormat
 ---   material: { properties: table<string, boolean>, defaults: table<string, number | number[]> },
 --- }
 
+--- @alias RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables {
+---   name: string,
+---   format: string,
+---   imageType: string,
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.ShadeVertexOutputFieldShaderVariables {
+---   name: string,
+---   shaderType: string,
+---   gradient: boolean,
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.ShadeVertexOutputShaderVariables {
+---   name: string,
+---   fields: RatScratch.Pipeline.MaterialPipeline.ShadeVertexOutputFieldShaderVariables[],
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables {
+---   role: RatScratch.Pipeline.PipelineDefinitionVertexBufferRole,
+---   output: string,
+---   source: string,
+--- }
+
 --- @alias RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariablesField {
 ---   name: string,
 ---   type: string,
@@ -121,6 +145,15 @@ local PixelFormat = require("rat-scratch-graphics").PixelFormat
 ---   name: string,
 ---   fields: RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariablesField[],
 ---   properties: RatScratch.Pipeline.MaterialPipeline.MaterialPropertiesShaderVariables,
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.ShadeShaderVariables {
+---   material: { name: string },
+---   typesPath: string,
+---   path: { properties: string },
+---   attachments: RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[],
+---   vertexOutputs: RatScratch.Pipeline.MaterialPipeline.ShadeVertexOutputShaderVariables[],
+---   buildFunctions: RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables[],
 --- }
 
 --- @class RatScratch.Pipeline.MaterialPipeline : RatScratch.Pipeline.impl.Pipeline
@@ -271,11 +304,6 @@ function MaterialPipeline:addMaterial(material)
 		material:getName()
 	)
 
-	self.materials[material] = true
-	table.insert(self.materialsByIndex, material)
-	self.materialToIndex[material] = #self.materialsByIndex
-	self.materialsByName[material:getName()] = material
-
 	assert(
 		material:getPropertyCount() > 0,
 		"material %s declares no properties",
@@ -307,6 +335,21 @@ function MaterialPipeline:addMaterial(material)
 			defaultLightModel:getName()
 		)
 	end
+
+	for vertexOutputIndex = 1, material:getVertexOutputCount() do
+		local output = material:getVertexOutput(vertexOutputIndex)
+		assert(
+			self:getPipelineConfig():getShader():hasOutput(output),
+			"material %s requires vertex output '%s' not defined in pipeline config",
+			material:getName(),
+			output
+		)
+	end
+
+	self.materials[material] = true
+	table.insert(self.materialsByIndex, material)
+	self.materialToIndex[material] = #self.materialsByIndex
+	self.materialsByName[material:getName()] = material
 
 	self.lightModelByMaterial[material] = defaultLightModel
 	self:_registerMaterialLightModelPair(material, defaultLightModel)
@@ -894,6 +937,15 @@ end
 
 --- @private
 --- @param lightModelName string
+--- @return string
+function MaterialPipeline._getShadeTypesIncludePath(lightModelName)
+	return ("@Generated/Pipeline/Path/Opaque/Shade/%s/Types.common.glsl"):format(
+		lightModelName
+	)
+end
+
+--- @private
+--- @param lightModelName string
 --- @param materialName string
 --- @return string
 function MaterialPipeline._getShadePropertiesVirtualPath(
@@ -904,6 +956,220 @@ function MaterialPipeline._getShadePropertiesVirtualPath(
 		lightModelName,
 		materialName
 	)
+end
+
+--- @private
+--- @param lightModelName string
+--- @param materialName string
+--- @return string
+function MaterialPipeline._getShadePropertiesIncludePath(
+	lightModelName,
+	materialName
+)
+	return ("@Generated/Pipeline/Path/Opaque/Shade/%s/%s/Properties.common.glsl"):format(
+		lightModelName,
+		materialName
+	)
+end
+
+--- @private
+--- @return RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[]
+function MaterialPipeline:_generateGBufferAttachmentShaderVariables()
+	local lightModelProperties = self:getPipelineConfig()
+		:getLightModelProperties()
+
+	local attachments = {}
+
+	for attachmentIndex = 1, lightModelProperties:getAttachmentCount() do
+		local format = lightModelProperties:getAttachmentFormat(attachmentIndex)
+
+		table.insert(attachments, {
+			name = lightModelProperties:getAttachmentName(attachmentIndex),
+			format = format,
+			imageType = PixelFormat.getFormatImageType(format),
+		})
+	end
+
+	return attachments
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.MaterialPipeline.ShadeVertexOutputShaderVariables[]
+function MaterialPipeline:_generateShadeVertexOutputsShaderVariables(material)
+	local vertexOutputs = {}
+	local hasPositionOutput = false
+
+	local vertexOutputCount = material:getVertexOutputCount()
+	for vertexOutputIndex = 1, vertexOutputCount do
+		local output, gradients = material:getVertexOutput(vertexOutputIndex)
+		if output == "position" then
+			hasPositionOutput = true
+		end
+
+		table.insert(vertexOutputs, {
+			name = output,
+			fields = self:_generateShadeVertexOutputFieldsShaderVariables(
+				output,
+				gradients
+			),
+		})
+	end
+
+	if not hasPositionOutput then
+		table.insert(vertexOutputs, 1, {
+			name = "position",
+			fields = self:_generateShadeVertexOutputFieldsShaderVariables(
+				"position",
+				false
+			),
+		})
+	end
+
+	return vertexOutputs
+end
+
+--- @private
+--- @param output string
+--- @param gradients boolean
+--- @return RatScratch.Pipeline.MaterialPipeline.ShadeVertexOutputFieldShaderVariables[]
+function MaterialPipeline:_generateShadeVertexOutputFieldsShaderVariables(
+	output,
+	gradients
+)
+	local fields = {}
+
+	local shader = self:getPipelineConfig():getShader()
+	local fieldCount = shader:getOutputFieldCount(output)
+	for fieldIndex = 1, fieldCount do
+		local name, shaderType, gradient =
+			shader:getOutputField(output, fieldIndex)
+
+		table.insert(fields, {
+			name = name,
+			shaderType = shaderType,
+			gradient = gradient or gradients,
+		})
+	end
+
+	return fields
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables[]
+function MaterialPipeline:_generateMaterialBuildFunctionsShaderVariables(material)
+	local outputs = { position = true }
+
+	local vertexOutputCount = material:getVertexOutputCount()
+	for vertexOutputIndex = 1, vertexOutputCount do
+		local output = material:getVertexOutput(vertexOutputIndex)
+		outputs[output] = true
+	end
+
+	local buildFunctions = {}
+
+	local shader = self:getPipelineConfig():getShader()
+	for outputIndex = 1, shader:getOutputCount() do
+		local output = shader:getOutput(outputIndex)
+		if outputs[output] then
+			for _, role in ipairs(PipelineConfig.VERTEX_BUFFER_ROLES) do
+				local source = shader:getBuildFunction(role, output)
+
+				if source then
+					table.insert(buildFunctions, {
+						role = role,
+						output = output,
+						source = source,
+					})
+				end
+			end
+		end
+	end
+
+	return buildFunctions
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param getSource fun(shader: RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource): string
+--- @return RatScratch.Pipeline.MaterialPipeline.AncestorEntryShaderVariables[]
+function MaterialPipeline:_generateAncestors(material, getSource)
+	local parents = {}
+
+	local currentMaterial = material
+	while currentMaterial do
+		table.insert(parents, currentMaterial)
+		currentMaterial = self.materialsByName[currentMaterial:getParentName()]
+	end
+
+	local ancestors = {}
+	local parent
+
+	for index = #parents, 1, -1 do
+		local parentMaterial = parents[index]
+
+		--- @type string?
+		local source = getSource(parentMaterial:getShader())
+		if source == "" then
+			source = nil
+		end
+
+		if source or parentMaterial == material then
+			table.insert(ancestors, {
+				name = parentMaterial:getName(),
+				parent = parent,
+				source = source,
+			})
+
+			parent = parentMaterial:getName()
+		end
+	end
+
+	return ancestors
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.MaterialPipeline.AncestorEntryShaderVariables[]
+function MaterialPipeline:_generateShadeAncestors(material)
+	return self:_generateAncestors(
+		material,
+		PipelineMaterialShaderSource.getShadeShaderSource
+	)
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.MaterialPipeline.ShadeShaderVariables
+function MaterialPipeline:_generateShadeShaderVariables(material)
+	local lightModel = self.lightModelByMaterial[material]
+
+	assert(
+		lightModel,
+		"material %s has no registered light model",
+		material:getName()
+	)
+
+	return {
+		material = { name = material:getName() },
+		typesPath = MaterialPipeline._getShadeTypesIncludePath(
+			lightModel:getName()
+		),
+		path = {
+			properties = MaterialPipeline._getShadePropertiesIncludePath(
+				lightModel:getName(),
+				material:getName()
+			),
+		},
+		attachments = self:_generateGBufferAttachmentShaderVariables(),
+		vertexOutputs = self:_generateShadeVertexOutputsShaderVariables(
+			material
+		),
+		buildFunctions = self:_generateMaterialBuildFunctionsShaderVariables(
+			material
+		),
+	}
 end
 
 --- @private
