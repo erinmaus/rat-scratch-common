@@ -4,6 +4,7 @@
 #include "@Pipeline/Common/Buffers/Fragment.common.glsl"
 #include "@Pipeline/Common/Buffers/Materials.common.glsl"
 #include "@Pipeline/Common/Types/Draw.common.glsl"
+#include "@Pipeline/Common/Camera.common.glsl"
 
 #include "@Generated/PropertySchemas/Material.common.glsl"
 #include "@Generated/Pipeline/Material/Vertex.vert.glsl"
@@ -63,9 +64,7 @@ void ratVertexSkinnedDraw(in RatScratchPipelineDraw draw, inout RatScratchPipeli
 	fragment.worldPosition = transformedPosition.xyz;
 	fragment.viewPosition = viewPosition.xyz;
 	fragment.position = camera.projectionTransform * viewPosition;
-	fragment.screenPosition = fragment.position.xyz / vec3(fragment.position.w);
-	fragment.screenPosition += vec3(1.0);
-	fragment.screenPosition *= vec3(0.5);
+	fragment.screenPosition = ratClipSpaceToScreenSpace(fragment.position.xyz, fragment.position.w);
 	fragment.localNormal = normalize(mat3(localTransform) * vertex.normal);
 	fragment.normal = transformedNormal;
 	fragment.tangent = transformedTangent;
@@ -102,9 +101,7 @@ void ratVertexStaticDraw(in RatScratchPipelineDraw draw, inout RatScratchPipelin
 	fragment.normal = normalize(normalTransform * vertex.normal);
 	fragment.tangent = normalize(normalTransform * vertex.tangent.xyz);
 	fragment.bitangent = normalize(vec3(vertex.tangent.w) * cross(fragment.normal, fragment.tangent));
-	fragment.screenPosition = fragment.position.xyz / fragment.position.w;
-	fragment.screenPosition += vec3(1.0);
-	fragment.screenPosition *= vec3(0.5);
+	fragment.screenPosition = ratClipSpaceToScreenSpace(fragment.position.xyz, fragment.position.w);
 	fragment.textureCoordinate = vertex.textureCoordinate;
 	fragment.color = vertex.color;
 	fragment.materialInstance = rat_MeshInstances[draw.meshInstanceIndex].materialInstanceIndex;

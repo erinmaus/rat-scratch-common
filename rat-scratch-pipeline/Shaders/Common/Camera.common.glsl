@@ -118,3 +118,18 @@ vec3 ratScreenPositionToWorldPosition(vec3 screenPosition, uint cameraIndex)
 	vec4 worldSpacePosition = camera.inverseViewTransform * viewSpacePosition;
 	return worldSpacePosition.xyz;
 }
+
+float ratClipSpaceToScreenSpace(float value, float w)
+{
+	return value / w * 0.5 + 0.5;
+}
+
+vec2 ratClipSpaceToScreenSpace(vec2 value, float w)
+{
+	return value / w * vec2(0.5) + vec2(0.5);
+}
+
+vec3 ratClipSpaceToScreenSpace(vec3 value, float w)
+{
+	return value / w * vec3(0.5) + vec3(0.5);
+}
