@@ -51,6 +51,29 @@ local PipelineDefinitionVertexBufferAttributeTransform = {}
 --- @field public format RatScratch.Graphics.Graphics3D.BufferAttributeFormat
 local PipelineDefinitionIndexBuffer = {}
 
+--- @class RatScratch.Pipeline.MeshShaderFieldDefinition
+--- @field public format RatScratch.Graphics.Graphics3D.BufferAttributeFormat
+--- @field public name string
+--- @field public gradient? "auto" | "always"
+local MeshShaderFieldDefinition = {}
+
+--- @class RatScratch.Pipeline.MeshShaderOutputFieldsDefinition
+--- @field public output string
+--- @field public format RatScratch.Pipeline.MeshShaderFieldDefinition[]
+local MeshShaderOutputFieldsDefinition = {}
+
+--- @class RatScratch.Pipeline.MeshShaderFunctionDefinition
+--- @field public role string
+--- @field public output string
+--- @field public source string
+local MeshShaderFunctionDefinition = {}
+
+--- @class RatScratch.Pipeline.PipelineMeshShaderDefinition
+--- @field public outputs string[]
+--- @field public fields RatScratch.Pipeline.MeshShaderOutputFieldsDefinition[]
+--- @field public functions RatScratch.Pipeline.MeshShaderFunctionDefinition[]
+local PipelineMeshShaderDefinition = {}
+
 --- @class RatScratch.Pipeline.PipelineRuntimeDefinition
 --- @field public runtime RatScratch.Pipeline.PipelineRuntimeConfig
 local PipelineRuntime = {}

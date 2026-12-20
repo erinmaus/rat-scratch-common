@@ -4,6 +4,8 @@ local assert = require("rat-scratch-common").Debug.assert
 local Table = require("rat-scratch-common").Table
 local IndexBufferInfo = require("rat-scratch-pipeline.IndexBufferInfo")
 local MeshletFormat = require("rat-scratch-pipeline.MeshletFormat")
+local PipelineMeshShaderConfig =
+	require("rat-scratch-pipeline.PipelineMeshShaderConfig")
 local RatScratchModule = require("lib.rat-scratch-module")
 local ShaderPreprocessor = require("rat-scratch-graphics").ShaderPreprocessor
 local LightModelProperties =
@@ -35,11 +37,14 @@ local ShaderFragmentResourceType =
 --- @field private vertexBufferToRole table<RatScratch.Pipeline.VertexBufferInfo, RatScratch.Pipeline.PipelineDefinitionVertexBufferRole>
 --- @field private indexFormat RatScratch.Pipeline.IndexBufferInfo
 --- @field private meshletFormat RatScratch.Pipeline.MeshletFormat
+--- @field private meshShader RatScratch.Pipeline.PipelineMeshShaderConfig?
 --- @field private definition RatScratch.Pipeline.PipelineDefinition
 --- @field private virtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 --- @field private vertexAttributes RatScratch.Pipeline.PipelineConfig.VertexAttribute[]?
 --- @field private lightModelProperties RatScratch.Pipeline.LightModelProperties?
 local PipelineConfig = Object()
+
+PipelineConfig.VERTEX_BUFFER_ROLES = { "static", "skinned" }
 
 --- @param definition RatScratch.Pipeline.PipelineDefinition
 function PipelineConfig:new(definition)
@@ -84,6 +89,16 @@ function PipelineConfig:new(definition)
 
 	self.indexFormat = IndexBufferInfo(definition.mesh.indexBuffer)
 	self.meshletFormat = MeshletFormat(definition.mesh.meshletFormat)
+
+	if definition.shader then
+		local bufferRoles = {}
+		for role in pairs(self.vertexBufferByRole) do
+			bufferRoles[role] = true
+		end
+
+		self.meshShader =
+			PipelineMeshShaderConfig(definition.shader, bufferRoles)
+	end
 
 	if definition.material then
 		self.lightModelProperties =
@@ -173,6 +188,11 @@ function PipelineConfig:_getVertexAttributes()
 	return self.vertexAttributes
 end
 
+--- @return RatScratch.Pipeline.PipelineMeshShaderConfig
+function PipelineConfig:getShader()
+	return self.meshShader
+end
+
 --- @return RatScratch.Pipeline.IndexBufferInfo
 function PipelineConfig:getIndexFormat()
 	return self.indexFormat
@@ -187,6 +207,10 @@ function PipelineConfig:serialize()
 
 	if self.definition.material then
 		result.material = Table.deepClone(self.definition.material)
+	end
+
+	if self.definition.shader then
+		result.shader = Table.deepClone(self.definition.shader)
 	end
 
 	return result

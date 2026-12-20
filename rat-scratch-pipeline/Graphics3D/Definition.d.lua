@@ -49,13 +49,23 @@ local PipelineLODDefinition = {}
 --- @field public shader? RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionShaderSource
 --- @field public uniforms RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionUniform[]
 --- @field public properties string[]
+--- @field public vertexOutputs? RatScratch.Pipeline.Graphics3D.MaterialVertexOutputDefinition[]
 local PipelineMaterialDefinition = {}
 
 --- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionShaderSource
 --- @field public vertex? string
 --- @field public fragment? string
 --- @field public light? string
+--- @field public shade? string
+--- @field public resolve? string
 local PipelineMaterialDefinitionShaderSource = {}
+
+--- @alias RatScratch.Pipeline.Graphics3D.MaterialVertexOutputDefinition string | { output: string, gradients?: boolean }
+
+--- @class RatScratch.Pipeline.Graphics3D.MaterialVertexOutput
+--- @field public output string
+--- @field public gradients boolean
+local MaterialVertexOutput = {}
 
 --- @alias RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionUniformFormat RatScratch.Graphics.Graphics3D.BufferAttributeFormat | "texture"
 
