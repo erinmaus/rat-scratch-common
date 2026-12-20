@@ -11,8 +11,9 @@
       "emissive",
       "fluorescence"
     ],
+    "vertexOutputs": ["position", "normal", "tangent", "textureCoordinate"],
     "shader": {
-      "light": "@Pipeline/Materials/BasicMaterial/BasicMaterial.light.glsl",
+      "shade": "@Pipeline/Materials/BasicMaterial/BasicMaterial.shade.glsl",
       "fragment": "@Pipeline/Materials/BasicMaterial/BasicMaterial.frag.glsl"
     },
     "uniforms": [

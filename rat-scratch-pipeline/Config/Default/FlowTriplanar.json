@@ -3,7 +3,9 @@
     "name": "FlowTriplanar",
     "passes": ["forward", "deferred"],
     "properties": ["albedo", "normal", "metal", "roughness"],
+    "vertexOutputs": ["position", "normal", "tangent", "textureCoordinate"],
     "shader": {
+      "shade": "@Pipeline/Materials/FlowTriplanar/FlowTriplanar.shade.glsl",
       "fragment": "@Pipeline/Materials/FlowTriplanar/FlowTriplanar.frag.glsl"
     },
     "uniforms": [
