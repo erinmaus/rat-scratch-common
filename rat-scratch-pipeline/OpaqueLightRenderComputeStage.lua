@@ -225,13 +225,6 @@ function OpaqueLightRenderComputeStage:dispatch(qualityPreset, pipelineRenderer)
 			)
 		end
 
-		if shader:hasUniform("rat_MaterialOverflowCapacity") then
-			shader:send(
-				"rat_MaterialOverflowCapacity",
-				binResult:getPropertiesBuffer():getElementCount()
-			)
-		end
-
 		if shader:hasUniform("rat_LightCountIndicesBuffer") then
 			shader:send(
 				"rat_LightCountIndicesBuffer",

@@ -87,38 +87,14 @@ void computemain()
 		rat_LightCountIndices[ratApplyLightsImplGetIndex(uvec3(0, lightCoordinate.yz), lightDimensions, pixel.z)];
 	lightCount = min(lightCount, RAT_SCRATCH_PIPELINE_CONFIG_MAX_LIGHTS_PER_CELL);
 
-	RatScratchPipelineLight light;
-	RatScratchPipelineAmbientLight ambientLight;
-	RatScratchPipelineDirectionalLight directionalLight;
-	RatScratchPipelinePointLight pointLight;
-	RatScratchPipelineSpotLight spotLight;
-
 	for (uint lightIndex = 0u; lightIndex < lightCount; ++lightIndex)
 	{
 		uint lightEntry = rat_LightCountIndices[ratApplyLightsImplGetIndex(uvec3(lightIndex + 1u, lightCoordinate.yz),
 																		   lightDimensions, pixel.z)];
-		light = rat_Lights[lightEntry];
-
-		switch (ratGetLightType(light))
-		{
-		case RAT_SCRATCH_LIGHT_TYPE_AMBIENT:
-			ratGetLight(light, ambientLight);
-			ratApplyDefaultLight(geometry, properties, ambientLight, result);
-			break;
-		case RAT_SCRATCH_LIGHT_TYPE_DIRECTIONAL:
-			ratGetLight(light, directionalLight);
-			ratApplyDefaultLight(geometry, properties, directionalLight, result);
-			break;
-		case RAT_SCRATCH_LIGHT_TYPE_POINT:
-			ratGetLight(light, pointLight);
-			ratApplyDefaultLight(geometry, properties, pointLight, result);
-			break;
-		case RAT_SCRATCH_LIGHT_TYPE_SPOT:
-			ratGetLight(light, spotLight);
-			ratApplyDefaultLight(geometry, properties, spotLight, result);
-			break;
-		}
+		ratLightImplApplyLight(geometry, properties, rat_Lights[lightEntry], result);
 	}
 
-	imageStore(rat_LightOutput, pixel, vec4(result.color, 1.0));
+	RatScratchPipelineResolvedFragment resolved;
+	ratLightImplResolve(result, properties, resolved);
+	imageStore(rat_LightOutput, pixel, resolved.color);
 }
