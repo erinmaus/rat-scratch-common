@@ -14,7 +14,7 @@ layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 #include "@Pipeline/Bin/Types.common.glsl"
 
 #include "@Generated/Pipeline/Vertex/Vertex.vert.glsl"
-#include "@Generated/PropertySchemas/Material.common.glsl"
+#include "./Properties.template.glsl"
 
 restrict buffer rat_MaterialPropertyOverflowDataBuffer
 {

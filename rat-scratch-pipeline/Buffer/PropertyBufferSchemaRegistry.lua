@@ -4,6 +4,7 @@ local Table = require("rat-scratch-common").Table
 local assert = require("rat-scratch-common").Debug.assert
 local RatScratchModule = require("lib.rat-scratch-module")
 local ResourceLoader = require("rat-scratch-resource").ResourceLoader
+local ResourceEvent = require("rat-scratch-resource").ResourceEvent
 local ShaderPreprocessor = require("rat-scratch-graphics").ShaderPreprocessor
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local PipelineBuffer = require("rat-scratch-pipeline.Buffer.PipelineBuffer")
@@ -35,8 +36,21 @@ local ShaderFragmentResourceType =
 
 --- @alias RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariables {
 ---   category: string,
----   schemas: RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariable[],
+---   schema: RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariable,
+---   path: { parent?: string },
 --- }
+
+--- @alias RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemasShaderVariables {
+---   paths: string[],
+--- }
+
+--- @class RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.Build
+--- @field isActive boolean
+--- @field phase "idle" | "buffer" | "schemas" | "root" | "done"
+--- @field resources table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+--- @field bufferResource RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>?
+--- @field pending table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+--- @field pendingResources table<RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>, boolean>
 
 --- @class RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry : RatScratch.Common.BaseObject
 --- @field private category string
@@ -48,9 +62,13 @@ local ShaderFragmentResourceType =
 --- @field private instancesByIndex RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance[]
 --- @field private dirtyInstancesByIndex RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance[]
 --- @field private dirtyInstances table<RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance, boolean>
---- @field private isDirty boolean
+--- @field private needsRebuild boolean
 --- @field private uniformsBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance>
 --- @field private schemaVirtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+--- @field private bufferResource RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>?
+--- @field private parentToChildren table<string, table<string, true>>
+--- @field private rootSchemas table<string, true>
+--- @field private build RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.Build
 --- @overload fun(category: string, pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry
 local PropertyBufferSchemaRegistry = Object()
 
@@ -67,7 +85,7 @@ PropertyBufferSchemaRegistry.SCHEMA_TEMPLATE_FILENAME =
 PropertyBufferSchemaRegistry.SCHEMAS_TEMPLATE_FILENAME =
 	"@Pipeline/Base/PropertySchema/Properties.template.glsl"
 
-PropertyBufferSchemaRegistry.DEFAULT_UNFIORMS_COUNT = 16 * 1024
+PropertyBufferSchemaRegistry.DEFAULT_UNIFORMS_COUNT = 16 * 1024
 
 --- @param category string
 --- @param pipelines RatScratch.Pipeline.Pipelines
@@ -89,15 +107,28 @@ function PropertyBufferSchemaRegistry:new(category, pipelines)
 	self.instancesByIndex = {}
 	self.dirtyInstancesByIndex = {}
 	self.dirtyInstances = {}
-	self.isDirty = false
 
 	self.uniformsBuffer = PipelineBuffer(
 		PropertyBufferSchemaRegistry.UNIFORMS_FORMAT,
 		{ shaderstorage = true },
-		PropertyBufferSchemaRegistry.DEFAULT_UNFIORMS_COUNT
+		PropertyBufferSchemaRegistry.DEFAULT_UNIFORMS_COUNT
 	)
 
 	self.schemaVirtualShaders = {}
+	self.bufferResource = nil
+
+	self.parentToChildren = {}
+	self.rootSchemas = {}
+
+	self.needsRebuild = false
+	self.build = {
+		isActive = false,
+		phase = "idle",
+		resources = {},
+		bufferResource = nil,
+		pending = {},
+		pendingResources = {},
+	}
 end
 
 --- @param definition table
@@ -148,7 +179,21 @@ function PropertyBufferSchemaRegistry:registerSchema(definition)
 	self.schemaIndexes[schema] = #self.schemas
 	self.schemasByName[schema:getName()] = schema
 
-	self.isDirty = true
+	local parentName = schema:getParentName()
+	if parentName ~= nil then
+		local children = self.parentToChildren[parentName]
+
+		if children == nil then
+			children = {}
+			self.parentToChildren[parentName] = children
+		end
+
+		children[schema:getName()] = true
+	else
+		self.rootSchemas[schema:getName()] = true
+	end
+
+	self.needsRebuild = true
 
 	return schema
 end
@@ -211,20 +256,31 @@ function PropertyBufferSchemaRegistry:getPipelines()
 	return self.pipelines
 end
 
+--- @private
+--- @param schema string | RatScratch.Pipeline.Buffer.PropertyBufferSchema
+--- @return RatScratch.Pipeline.Buffer.PropertyBufferSchema
+function PropertyBufferSchemaRegistry:_getRegisteredSchema(schema)
+	schema = self.schemasByName[schema] or schema
+	--- @cast schema RatScratch.Pipeline.Buffer.PropertyBufferSchema
+	if self.schemaIndexes[schema] == nil then
+		local name = type(schema) == "table" and schema:getName()
+			or tostring(schema)
+		assert(
+			false,
+			"schema '%s' is not registered with category '%s'",
+			name,
+			self.category
+		)
+	end
+	return schema
+end
+
 --- @param schema string | RatScratch.Pipeline.Buffer.PropertyBufferSchema
 --- @return integer
 function PropertyBufferSchemaRegistry:getSchemaIndex(schema)
-	schema = self.schemasByName[schema] or schema
-	--- @cast schema RatScratch.Pipeline.Buffer.PropertyBufferSchema
+	schema = self:_getRegisteredSchema(schema)
 
-	local index = self.schemaIndexes[schema]
-	assert(
-		index ~= nil,
-		"schema '%s' is not registered with category '%s'",
-		schema and schema:getName() or "<nil>",
-		self.category
-	)
-	return index
+	return self.schemaIndexes[schema]
 end
 
 --- @param name string
@@ -254,49 +310,359 @@ function PropertyBufferSchemaRegistry:getUniformsBuffer()
 	return self.uniformsBuffer
 end
 
+--- @param schema string | RatScratch.Pipeline.Buffer.PropertyBufferSchema?
+--- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+function PropertyBufferSchemaRegistry:getSchemaVirtualShaders(schema)
+	if schema == nil then
+		return self.schemaVirtualShaders
+	end
+
+	schema = self:_getRegisteredSchema(schema)
+
+	local virtualPath = self:_getSchemaVirtualPath(schema)
+	local resource = self.schemaVirtualShaders[virtualPath]
+	assert(
+		resource ~= nil,
+		"thing '%s' has no generated shader resource in category '%s'",
+		schema:getName(),
+		self.category
+	)
+
+	return { [virtualPath] = resource }
+end
+
 --- @private
-function PropertyBufferSchemaRegistry:_refreshSchemas()
-	local options = self:_getPreprocessOptions()
+--- @param schema RatScratch.Pipeline.Buffer.PropertyBufferSchema
+--- @return string
+function PropertyBufferSchemaRegistry:_getSchemaGeneratedFilename(schema)
+	return ("PropertySchemas/%s/%s.common.glsl"):format(
+		self.category,
+		schema:getName()
+	)
+end
+
+--- @private
+--- @param schema RatScratch.Pipeline.Buffer.PropertyBufferSchema
+--- @return string
+function PropertyBufferSchemaRegistry:_getSchemaVirtualPath(schema)
+	local name = schema:getName()
+	assert(
+		name:match("[/\\:]") == nil,
+		"thing '%s' name must not contain path separators",
+		name
+	)
+	return ("generated:/%s"):format(self:_getSchemaGeneratedFilename(schema))
+end
+
+--- @private
+--- @return string
+function PropertyBufferSchemaRegistry:_getBufferVirtualPath()
+	return ("generated:/PropertySchemas/%sBuffer.common.glsl"):format(
+		self.category
+	)
+end
+
+--- @param schema string | RatScratch.Pipeline.Buffer.PropertyBufferSchema
+--- @return string
+function PropertyBufferSchemaRegistry:getSchemaIncludePath(schema)
+	schema = self:_getRegisteredSchema(schema)
+
+	return ("@Generated/%s"):format(self:_getSchemaGeneratedFilename(schema))
+end
+
+--- @private
+--- @return string
+function PropertyBufferSchemaRegistry:_getRootVirtualPath()
+	return ("generated:/PropertySchemas/%s.common.glsl"):format(self.category)
+end
+
+--- @private
+--- @param schema RatScratch.Pipeline.Buffer.PropertyBufferSchema
+function PropertyBufferSchemaRegistry:_loadSchema(schema)
+	local build = self.build
+	local bufferResource = build.bufferResource
+
+	local virtualPathSources = {
+		[self:_getBufferVirtualPath()] = {
+			source = bufferResource:get().source,
+			dependencies = ResourceLoader.getDependencies(
+				bufferResource:getID()
+			) or {},
+		},
+	}
+
+	local parentName = schema:getParentName()
+	if parentName ~= nil then
+		local parentSchema = self.schemasByName[parentName]
+		local parentVirtualPath = self:_getSchemaVirtualPath(parentSchema)
+		local parentResource = build.resources[parentVirtualPath]
+
+		virtualPathSources[parentVirtualPath] = {
+			source = parentResource:get().source,
+			dependencies = ResourceLoader.getDependencies(
+				parentResource:getID()
+			) or {},
+		}
+	end
+
+	local resource = ResourceLoader.load(ShaderFragmentResourceType, {
+		filename = PropertyBufferSchemaRegistry.SCHEMA_TEMPLATE_FILENAME,
+		options = self:_getPreprocessOptions(
+			self:_generateSchemaShaderVariables(schema),
+			virtualPathSources
+		),
+	})
+
+	build.resources[self:_getSchemaVirtualPath(schema)] = resource
+	self:_listenSchemaResource(resource)
+	build.pending[schema:getName()] = resource
+	build.pendingResources[resource] = true
+end
+
+--- @private
+function PropertyBufferSchemaRegistry:_finishLoad()
+	local build = self.build
+	local virtualPathSources = {}
+
+	for _, schema in ipairs(self.schemas) do
+		local virtualPath = self:_getSchemaVirtualPath(schema)
+		local resource = build.resources[virtualPath]
+
+		virtualPathSources[virtualPath] = {
+			source = resource:get().source,
+			dependencies = ResourceLoader.getDependencies(resource:getID())
+				or {},
+		}
+	end
 
 	local resource = ResourceLoader.load(ShaderFragmentResourceType, {
 		filename = PropertyBufferSchemaRegistry.SCHEMAS_TEMPLATE_FILENAME,
-		options = options,
+		options = self:_getPreprocessOptions(
+			self:_generateSchemaPathsShaderVariables(),
+			virtualPathSources
+		),
 	})
 
-	self.schemaVirtualShaders = {
-		[("generated:/PropertySchemas/%s.common.glsl"):format(self.category)] = resource,
-	}
+	build.resources[self:_getRootVirtualPath()] = resource
+	self:_listenSchemaResource(resource)
+	build.pending[self:_getRootVirtualPath()] = resource
+	build.pendingResources[resource] = true
 end
 
---- @param virtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+--- @private
+--- @param resource RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
+function PropertyBufferSchemaRegistry:_listenSchemaResource(resource)
+	resource:listen(ResourceEvent.MODIFY, self._onSchemaResourceEvent, self)
+	resource:listen(ResourceEvent.RELEASE, self._onSchemaResourceEvent, self)
+end
+
+--- @private
+--- @param resource RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
+function PropertyBufferSchemaRegistry:_silenceSchemaResource(resource)
+	resource:silence(ResourceEvent.MODIFY, self._onSchemaResourceEvent, self)
+	resource:silence(ResourceEvent.RELEASE, self._onSchemaResourceEvent, self)
+end
+
+--- @private
+function PropertyBufferSchemaRegistry:_silenceSchemaResources()
+	for _, resource in pairs(self.schemaVirtualShaders) do
+		self:_silenceSchemaResource(resource)
+	end
+
+	if self.bufferResource ~= nil then
+		self:_silenceSchemaResource(self.bufferResource)
+	end
+
+	local build = self.build
+	for _, resource in pairs(build.resources) do
+		self:_silenceSchemaResource(resource)
+	end
+
+	if build.bufferResource ~= nil then
+		self:_silenceSchemaResource(build.bufferResource)
+	end
+end
+
+--- @private
+function PropertyBufferSchemaRegistry:_beginBuild()
+	self:_silenceSchemaResources()
+	Table.clear(self.schemaVirtualShaders)
+	self.bufferResource = nil
+
+	local build = self.build
+	Table.clear(build.resources)
+	Table.clear(build.pending)
+	Table.clear(build.pendingResources)
+	build.bufferResource = nil
+	build.isActive = true
+	build.phase = "buffer"
+	self.needsRebuild = false
+
+	local resource = ResourceLoader.load(ShaderFragmentResourceType, {
+		filename = PropertyBufferSchemaRegistry.BUFFER_TEMPLATE_FILENAME,
+		options = self:_getPreprocessOptions({ category = self.category }),
+	})
+
+	build.bufferResource = resource
+	self:_listenSchemaResource(resource)
+	build.pending[self:_getBufferVirtualPath()] = resource
+	build.pendingResources[resource] = true
+end
+
+--- @private
+--- @param key string
+function PropertyBufferSchemaRegistry:_loadNextSchemas(key)
+	if key == self:_getBufferVirtualPath() then
+		for schemaName in pairs(self.rootSchemas) do
+			self:_loadSchema(self.schemasByName[schemaName])
+		end
+	else
+		local children = self.parentToChildren[key]
+
+		if children ~= nil then
+			for childName in pairs(children) do
+				self:_loadSchema(self.schemasByName[childName])
+			end
+		end
+	end
+end
+
+--- @private
+function PropertyBufferSchemaRegistry:_publishBuild()
+	local build = self.build
+
+	self.schemaVirtualShaders, build.resources =
+		build.resources, self.schemaVirtualShaders
+
+	Table.clear(build.resources)
+	Table.clear(build.pending)
+	Table.clear(build.pendingResources)
+
+	self.bufferResource = build.bufferResource
+
+	build.bufferResource = nil
+	build.phase = "idle"
+	build.isActive = false
+end
+
+do
+	local _pendingSchemaKeys = {}
+
+	--- @private
+	function PropertyBufferSchemaRegistry:_advanceBuild()
+		local build = self.build
+
+		while true do
+			local progressed = false
+
+			Table.clear(_pendingSchemaKeys)
+			for key in pairs(build.pending) do
+				table.insert(_pendingSchemaKeys, key)
+			end
+
+			for _, key in ipairs(_pendingSchemaKeys) do
+				local resource = build.pending[key]
+				if resource and resource:getIsReady() then
+					build.pending[key] = nil
+					build.pendingResources[resource] = nil
+					progressed = true
+
+					if build.phase == "buffer" then
+						build.phase = "schemas"
+						self:_loadNextSchemas(key)
+					elseif build.phase == "schemas" then
+						self:_loadNextSchemas(key)
+					elseif build.phase == "root" then
+						build.phase = "done"
+					end
+				end
+			end
+
+			if build.phase == "schemas" and next(build.pending) == nil then
+				build.phase = "root"
+				self:_finishLoad()
+				progressed = true
+			end
+
+			if build.phase == "done" or not progressed then
+				break
+			end
+		end
+
+		if build.phase == "done" and not self.needsRebuild then
+			self:_publishBuild()
+		end
+	end
+end
+
+--- @private
+--- @param event RatScratch.Resource.ResourceEvent
+--- @param resource RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
+function PropertyBufferSchemaRegistry:_onSchemaResourceEvent(event, resource)
+	local build = self.build
+
+	if build.isActive and build.pendingResources[resource] then
+		return
+	end
+
+	self.needsRebuild = true
+end
+
+--- @private
 --- @return boolean
-function PropertyBufferSchemaRegistry:mergeVirtualShaders(virtualShaders)
-	for _, shaderFragmentResource in pairs(self.schemaVirtualShaders) do
-		if not shaderFragmentResource:getIsReady() then
+function PropertyBufferSchemaRegistry:_getIsPublishedReady()
+	if next(self.schemaVirtualShaders) == nil then
+		return false
+	end
+
+	for _, resource in pairs(self.schemaVirtualShaders) do
+		if not resource:getIsReady() then
 			return false
 		end
 	end
 
+	return true
+end
+
+--- @return boolean
+function PropertyBufferSchemaRegistry:getIsPending()
+	return self.needsRebuild
+		or self.build.isActive
+		or not self:_getIsPublishedReady()
+end
+
+--- @param virtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+--- @param schema string | RatScratch.Pipeline.Buffer.PropertyBufferSchema?
+--- @return boolean
+function PropertyBufferSchemaRegistry:mergeVirtualShaders(
+	virtualShaders,
+	schema
+)
+	if self:getIsPending() then
+		return false
+	end
+
 	ShaderPreprocessor.mergeVirtualShaders(
 		virtualShaders,
-		self.schemaVirtualShaders
+		self:getSchemaVirtualShaders(schema)
 	)
 
 	return true
 end
 
 --- @param virtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
+--- @param schema string | RatScratch.Pipeline.Buffer.PropertyBufferSchema?
 --- @return boolean
-function PropertyBufferSchemaRegistry:mergeVirtualPaths(virtualPaths)
-	for _, shaderFragmentResource in pairs(self.schemaVirtualShaders) do
-		if not shaderFragmentResource:getIsReady() then
-			return false
-		end
+function PropertyBufferSchemaRegistry:mergeVirtualPaths(virtualPaths, schema)
+	if self:getIsPending() then
+		return false
 	end
 
-	local entries = {}
-	for filename, shaderFragmentResource in pairs(self.schemaVirtualShaders) do
-		entries[filename] = {
+	local virtualPathSources = {}
+	for filename, shaderFragmentResource in
+		pairs(self:getSchemaVirtualShaders(schema))
+	do
+		virtualPathSources[filename] = {
 			source = shaderFragmentResource:get().source,
 			dependencies = ResourceLoader.getDependencies(
 				shaderFragmentResource:getID()
@@ -304,51 +670,83 @@ function PropertyBufferSchemaRegistry:mergeVirtualPaths(virtualPaths)
 		}
 	end
 
-	ShaderPreprocessor.mergeVirtualShaders(virtualPaths, entries)
+	ShaderPreprocessor.mergeVirtualShaders(virtualPaths, virtualPathSources)
 
 	return true
 end
 
 --- @private
---- @return RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariables
-function PropertyBufferSchemaRegistry:_generateSchemaShaderVariables()
-	local schemas = {}
+--- @param schema RatScratch.Pipeline.Buffer.PropertyBufferSchema
+--- @return RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariable
+function PropertyBufferSchemaRegistry:_generateSchemaShaderVariable(schema)
+	local format = schema:getFormat()
 
-	for _, schema in ipairs(self.schemas) do
-		local format = schema:getFormat()
-
-		local fields = {}
-		for _, attribute in ipairs(format:getFormat()) do
-			local name = attribute.name
-			local scalarType = format:getScalarType(name)
-			table.insert(fields, {
-				name = name,
-				type = format:getShaderType(name),
-				componentOffset = format:getByteOffset(name) / 4,
-				componentCount = format:getCountOffset(name),
-				isFloat = scalarType == "float",
-				isSigned = scalarType == "int32",
-				isMatrix = BufferFormat.isFormatMatrix(attribute.format),
-			})
-		end
-
-		table.insert(schemas, {
-			name = schema:getName(),
-			id = self.schemaIndexes[schema] - 1,
-			offset = schema:getOffset(),
-			fields = fields,
+	local fields = {}
+	for _, attribute in ipairs(format:getFormat()) do
+		local name = attribute.name
+		local scalarType = format:getScalarType(name)
+		table.insert(fields, {
+			name = name,
+			type = format:getShaderType(name),
+			componentOffset = format:getByteOffset(name) / 4,
+			componentCount = format:getCountOffset(name),
+			isFloat = scalarType == "float",
+			isSigned = scalarType == "int32",
+			isMatrix = BufferFormat.isFormatMatrix(attribute.format),
 		})
 	end
 
 	return {
-		category = self.category,
-		schemas = schemas,
+		name = schema:getName(),
+		id = self.schemaIndexes[schema] - 1,
+		offset = schema:getOffset(),
+		fields = fields,
 	}
 end
 
 --- @private
+--- @return RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemasShaderVariables
+function PropertyBufferSchemaRegistry:_generateSchemaPathsShaderVariables()
+	local paths = {}
+
+	for _, schema in ipairs(self.schemas) do
+		table.insert(
+			paths,
+			("@Generated/%s"):format(self:_getSchemaGeneratedFilename(schema))
+		)
+	end
+
+	return { paths = paths }
+end
+
+--- @private
+--- @param schema RatScratch.Pipeline.Buffer.PropertyBufferSchema
+--- @return RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariables
+function PropertyBufferSchemaRegistry:_generateSchemaShaderVariables(schema)
+	local parentName = schema:getParentName()
+
+	return {
+		category = self.category,
+		schema = self:_generateSchemaShaderVariable(schema),
+		path = {
+			parent = parentName ~= nil
+					and ("@Generated/PropertySchemas/%s/%s.common.glsl"):format(
+						self.category,
+						parentName
+					)
+				or nil,
+		},
+	}
+end
+
+--- @private
+--- @param variables table
+--- @param virtualPathSources table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>?
 --- @return RatScratch.Graphics.ShaderPreprocessOptions
-function PropertyBufferSchemaRegistry:_getPreprocessOptions()
+function PropertyBufferSchemaRegistry:_getPreprocessOptions(
+	variables,
+	virtualPathSources
+)
 	return {
 		rootPath = ("%s/Shaders"):format(
 			RatScratchModule.getSelfPath("rat-scratch-graphics")
@@ -359,7 +757,8 @@ function PropertyBufferSchemaRegistry:_getPreprocessOptions()
 			),
 			Generated = "generated:/",
 		},
-		variables = self:_generateSchemaShaderVariables(),
+		virtualPaths = virtualPathSources or false,
+		variables = variables,
 		dependencies = true,
 	}
 end
@@ -418,9 +817,12 @@ function PropertyBufferSchemaRegistry:_refreshInstances()
 end
 
 function PropertyBufferSchemaRegistry:update()
-	if self.isDirty then
-		self:_refreshSchemas()
-		self.isDirty = false
+	if self.needsRebuild then
+		self:_beginBuild()
+	end
+
+	if self.build.isActive then
+		self:_advanceBuild()
 	end
 
 	if next(self.dirtyInstances) ~= nil then

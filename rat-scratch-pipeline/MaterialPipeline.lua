@@ -188,13 +188,14 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 ---     },
 ---   },
 ---   typesPath: string,
----   path: { properties: string },
+---   path: { properties: string, schema: string },
 ---   attachments: RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[],
 --- }
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.LightShaderVariables {
 ---   material: RatScratch.Pipeline.MaterialPipeline.LightMaterialShaderVariables,
 ---   typesPath: string,
+---   path: { schema: string },
 ---   attachments: RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[],
 ---   outputFormat: string,
 --- }
@@ -1258,6 +1259,9 @@ function MaterialPipeline:_generateShadeShaderVariables(material)
 				lightModel:getName(),
 				material:getName()
 			),
+			schema = self.propertySchemas:getSchemaIncludePath(
+				material:getName()
+			),
 		},
 		attachments = self:_generateGBufferAttachmentShaderVariables(),
 	}
@@ -1317,6 +1321,11 @@ function MaterialPipeline:_generateLightShaderVariables(material, lightModel)
 		typesPath = MaterialPipeline._getShadeTypesIncludePath(
 			lightModel:getName()
 		),
+		path = {
+			schema = self.propertySchemas:getSchemaIncludePath(
+				material:getName()
+			),
+		},
 		attachments = self:_generateGBufferAttachmentShaderVariables(),
 		outputFormat = self:getPipelineConfig()
 			:getLightModelProperties()
@@ -1603,6 +1612,10 @@ end
 --- @private
 --- @return table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>?
 function MaterialPipeline:_getSchemaVirtualPaths()
+	if self.propertySchemas:getIsPending() then
+		return nil
+	end
+
 	local virtualPaths = {}
 
 	if not self.propertySchemas:mergeVirtualPaths(virtualPaths) then
@@ -2391,6 +2404,10 @@ function MaterialPipeline:_getIsVirtualShaderPoolReady()
 end
 
 function MaterialPipeline:flush()
+	if self.propertySchemas:getIsPending() then
+		self.virtualShadersDirty = true
+	end
+
 	if self.virtualShadersDirty then
 		if self.materialIndexesDirty then
 			self:_rebuildMaterials()
@@ -2402,7 +2419,11 @@ function MaterialPipeline:flush()
 		end
 	end
 
-	if self.materialsDirty and self:_getIsVirtualShaderPoolReady() then
+	if
+		self.materialsDirty
+		and not self.virtualShadersDirty
+		and self:_getIsVirtualShaderPoolReady()
+	then
 		self:_rebuildMaterialShaders()
 		self.materialsDirty = false
 	end

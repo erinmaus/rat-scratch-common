@@ -15,7 +15,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "@Pipeline/Bin/Types.common.glsl"
 
 #include "@Generated/Pipeline/Config.common.glsl"
-#include "@Generated/PropertySchemas/Material.common.glsl"
+#include "./Properties.template.glsl"
 #include "@Pipeline/Base/Light/ApplyLightsImpl.common.glsl"
 
 restrict buffer rat_MaterialPropertyOverflowDataBuffer
