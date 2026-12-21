@@ -5,30 +5,24 @@ local Pipeline = require("rat-scratch-pipeline.impl.Pipeline")
 local PipelineBuffer = require("rat-scratch-pipeline.Buffer.PipelineBuffer")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local CameraBuffer = require("rat-scratch-pipeline.CameraBuffer")
-local CameraFrame = require("rat-scratch-pipeline.CameraFrame")
 local CullResult = require("rat-scratch-pipeline.CullResult")
 local DoubleBufferResult = require("rat-scratch-pipeline.DoubleBufferResult")
-local Draw = require("rat-scratch-pipeline.Draw")
 local Light = require("rat-scratch-pipeline.Light")
 local LightEvent = require("rat-scratch-pipeline.LightEvent")
-local PipelineMultiBuffer =
-	require("rat-scratch-pipeline.Buffer.PipelineMultiBuffer")
-local PointLight = require("rat-scratch-pipeline.PointLight")
 local RenderBuffer = require("rat-scratch-pipeline.RenderBuffer")
-local Transform = require("rat-scratch-math").Transform
 
 --- @class RatScratch.Pipeline.LightPipeline : RatScratch.Pipeline.impl.Pipeline
 --- @field private lights table<RatScratch.Pipeline.Light, true>
 --- @field private shadowCastingLights table<RatScratch.Pipeline.Light, true>
 --- @field private shadowAtlasColor RatScratch.Pipeline.RenderBuffer
 --- @field private shadowAtlasOtherColor RatScratch.Pipeline.RenderBuffer
---- @field private shadowBlurResult RatScratch.Pipeline.DoubleBufferResult
+--- @field private shadowAtlasBuffer love.GraphicsBuffer
+--- @field private shadowAtlasData number[]
+--- @field private currentCameraCount integer
 --- @field private dirtyLights table<RatScratch.Pipeline.Light, true>
 --- @field private lightsBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Light>
 --- @field private lightData number[]
 --- @field private camerasBuffer RatScratch.Pipeline.CameraBuffer
---- @field private cameras table<RatScratch.Pipeline.Camera, RatScratch.Pipeline.CameraFrame>
---- @field private _CELLS_BUFFER love.GraphicsBuffer
 --- @field private clusterShaders table<string, RatScratch.Resource.Resource<love.Shader>>
 --- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.LightPipeline
 local LightPipeline = Object(Pipeline)

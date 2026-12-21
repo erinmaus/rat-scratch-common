@@ -15,6 +15,23 @@ local json = require("lib.json")
 
 --- @alias RatScratch.Pipeline.PipelineProperties table<string, table<string, (number | integer | boolean)[]>>
 
+--- @alias RatScratch.Pipeline.PipelineRuntime.ConfigFlagShaderVariables {
+---   identifier: string,
+---   value: boolean,
+--- }
+
+--- @alias RatScratch.Pipeline.PipelineRuntime.ConfigPropertyShaderVariables {
+---   type: string,
+---   identifier: string,
+---   scalar: string,
+---   values: (number | integer)[],
+--- }
+
+--- @alias RatScratch.Pipeline.PipelineRuntime.ConfigShaderVariables {
+---   properties: RatScratch.Pipeline.PipelineRuntime.ConfigPropertyShaderVariables[],
+---   flags: RatScratch.Pipeline.PipelineRuntime.ConfigFlagShaderVariables[],
+--- }
+
 --- @class RatScratch.Pipeline.PipelineRuntime : RatScratch.Common.BaseObject
 --- @field defaultQualityPreset string
 --- @field qualityPresets string[]
@@ -211,7 +228,8 @@ end
 
 --- @private
 --- @param qualityPreset string
-function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
+--- @return RatScratch.Pipeline.PipelineRuntime.ConfigShaderVariables
+function PipelineRuntime:_generateConfigShaderVariables(qualityPreset)
 	local config = {
 		properties = {},
 		flags = {},
@@ -248,9 +266,17 @@ function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
 		end
 	end
 
+	return { config = config }
+end
+
+--- @private
+--- @param qualityPreset string
+function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
+	local variables = self:_generateConfigShaderVariables(qualityPreset)
+
 	local source, result = self:_preprocess(
 		"@Pipeline/Config/Config.template.glsl",
-		{ variables = { config = config } }
+		{ variables = variables }
 	)
 
 	local message = ShaderPreprocessor.validateResult(source, result)
@@ -484,7 +510,7 @@ do
 			)
 		)
 
-		return ShaderPreprocessor.newPixelShader(
+		return ShaderPreprocessor.newShader(
 			pixelFilename,
 			vertexFilename,
 			resultOptions

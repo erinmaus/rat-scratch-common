@@ -3,15 +3,11 @@ local Object = require("rat-scratch-common").Object
 local Table = require("rat-scratch-common").Table
 local PipelineBuffer = require("rat-scratch-pipeline.Buffer.PipelineBuffer")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
-local ModelInstancesHandle =
-	require("rat-scratch-pipeline.ModelInstancesHandle")
 local Pipeline = require("rat-scratch-pipeline.impl.Pipeline")
-local PipelineMultiBuffer =
-	require("rat-scratch-pipeline.Buffer.PipelineMultiBuffer")
 local Transform = require("rat-scratch-math").Transform
 
 --- @class RatScratch.Pipeline.ObjectPipeline : RatScratch.Pipeline.impl.Pipeline
---- @field private modelsInstance RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Graphics3D.PipelineMesh>
+--- @field private objectInstancesBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.ObjectHandle>
 --- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.ObjectPipeline
 local ObjectPipeline = Object(Pipeline)
 
