@@ -47,6 +47,8 @@ _argumentCompare = function(a, b)
 			if r ~= 0 then
 				return r
 			end
+		elseif tv1 == "boolean" then
+			return (a.value and 1 or 0) - (b.value and 1 or 0)
 		else
 			return a.value < b.value and -1 or 1
 		end
