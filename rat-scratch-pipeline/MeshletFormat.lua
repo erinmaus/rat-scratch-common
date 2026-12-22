@@ -1,11 +1,11 @@
 local Object = require("rat-scratch-common").Object
 
 --- @class RatScratch.Pipeline.MeshletFormat : RatScratch.Common.BaseObject
---- @overload fun(format: RatScratch.Pipeline.PipelineDefinitionMeshleftFormat): RatScratch.Pipeline.MeshletFormat
+--- @overload fun(format: RatScratch.Pipeline.PipelineDefinitionMeshletFormat): RatScratch.Pipeline.MeshletFormat
 --- @field private triangleCount integer
 local MeshletFormat = Object()
 
---- @param format RatScratch.Pipeline.PipelineDefinitionMeshleftFormat
+--- @param format RatScratch.Pipeline.PipelineDefinitionMeshletFormat
 function MeshletFormat:new(format)
 	self.triangleCount = format.triangleCount
 end

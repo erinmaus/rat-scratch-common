@@ -1,6 +1,6 @@
 local Object = require("rat-scratch-common").Object
 local Table = require("rat-scratch-common").Table
-local BufferFormat = require("rat-scratch-graphics.Graphics3D.BufferFormat")
+local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local PipelineMaterialShaderSource =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialShaderSource")
 local PipelineMaterialUniform =

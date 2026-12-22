@@ -12,14 +12,14 @@ local PipelineDefinition = {}
 local PipelineDefinitionConfig = {}
 
 --- @class RatScratch.Pipeline.PipelineDefinitionMeshConfig
---- @field public meshletFormat RatScratch.Pipeline.PipelineDefinitionMeshleftFormat
+--- @field public meshletFormat RatScratch.Pipeline.PipelineDefinitionMeshletFormat
 --- @field public vertexBuffers RatScratch.Pipeline.PipelineDefinitionVertexBuffer[]
 --- @field public indexBuffer RatScratch.Pipeline.PipelineDefinitionIndexBuffer
 local PipelineDefinitionMeshConfig = {}
 
---- @class RatScratch.Pipeline.PipelineDefinitionMeshleftFormat
+--- @class RatScratch.Pipeline.PipelineDefinitionMeshletFormat
 --- @field public triangleCount integer
-local PipelineDefinitionMeshleftFormat = {}
+local PipelineDefinitionMeshletFormat = {}
 
 --- @alias RatScratch.Pipeline.PipelineDefinitionVertexBufferRole
 --- | "static"
@@ -76,6 +76,21 @@ local PipelineRuntimeConfigProperty = {}
 local PipelineRuntimeConfigSetting = {}
 
 --- @alias RatScratch.Pipeline.PipelineRuntimeConfigSettingPreset table<string, table<string, table<string, (number | integer | boolean)[]>>>
+
+--- @class RatScratch.Pipeline.LightModelDefinition
+--- @field public model RatScratch.Pipeline.LightModelDefinitionModel
+local LightModelDefinition = {}
+
+--- @class RatScratch.Pipeline.LightModelDefinitionModel
+--- @field public name string
+--- @field public properties string[]
+--- @field public shader RatScratch.Pipeline.LightModelDefinitionShader
+local LightModelDefinitionModel = {}
+
+--- @class RatScratch.Pipeline.LightModelDefinitionShader
+--- @field public raster string
+--- @field public ray? string
+local LightModelDefinitionShader = {}
 
 --- @class RatScratch.Pipeline.LightModelPropertiesDefinition
 --- @field public properties RatScratch.Pipeline.LightModelPropertiesDefinitionProperty[]
