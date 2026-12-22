@@ -1,16 +1,15 @@
+#include "@Generated/PropertySchemas/Material.common.glsl"
 
 void ratApplyNoneVertexMaterial(in RatScratchPipelineDraw draw, inout RatScratchPipelineFragmentInput fragmentInput)
 {
 	// Nothing
 }
 
-<% for i, material in ipairs(materials) do %>
+<% for _, material in ipairs(materials) do %>
 <% if material.source.vertex then %>
 #define ratApplyVertexMaterial ratApply<%- material.name -%>VertexMaterialImpl
 
 #include "<%- material.source.vertex -%>"
-
-const uint RAT_SCRATCH_MATERIAL_TYPE_<%- material.name -%> = <%- i - 1 -%>;
 
 void ratApply<%- material.name -%>VertexMaterial(in RatScratchPipelineDraw draw,
 												  out RatScratchPipelineFragmentInput fragmentInput)
@@ -31,7 +30,7 @@ void ratVertexApplyMaterial(in RatScratchPipelineDraw draw, inout RatScratchPipe
 	{
 <% for i, material in ipairs(materials) do %>
 <% if material.source.vertex then %>
-	case RAT_SCRATCH_MATERIAL_TYPE_<%- material.name -%>:
+	case RAT_SCRATCH_<%- Text.camelCaseToUpperSnakeCase(material.name) %>_MATERIAL_ID:
 		ratApply<%- material.name -%>VertexMaterial(draw, fragmentInput);
 		break;
 <% end %>

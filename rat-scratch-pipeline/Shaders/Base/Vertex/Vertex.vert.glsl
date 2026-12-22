@@ -5,7 +5,7 @@
 #include "@Pipeline/Common/Buffers/Materials.common.glsl"
 #include "@Pipeline/Common/Types/Draw.common.glsl"
 
-#include "@Generated/Pipeline/Material/Properties.common.glsl"
+#include "@Generated/PropertySchemas/Material.common.glsl"
 #include "@Generated/Pipeline/Material/Vertex.vert.glsl"
 #include "@Generated/Pipeline/Vertex/Vertex.vert.glsl"
 

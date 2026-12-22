@@ -113,8 +113,9 @@ function PipelineBufferTableData:toBuffer(buffer, index, count)
 end
 
 function PipelineBufferTableData:compact(fromIndex, toIndex, count)
-	local componentCount = self:getFormat():getComponentCount()
+	assert(toIndex <= fromIndex, "compact can only move backwards")
 
+	local componentCount = self:getFormat():getComponentCount()
 	Table.transfer(
 		self.bufferData,
 		self.bufferData,

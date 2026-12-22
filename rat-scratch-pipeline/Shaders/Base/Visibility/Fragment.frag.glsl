@@ -5,7 +5,7 @@
 #include "@Pipeline/Common/Pack.common.glsl"
 #include "@Pipeline/Common/Types/Fragment.common.glsl"
 
-#include "@Generated/Pipeline/Material/Properties.common.glsl"
+#include "@Generated/PropertySchemas/Material.common.glsl"
 #include "@Generated/Pipeline/Material/Fragment.common.glsl"
 
 layout(location = 0) out uvec2 rat_Visibility;

@@ -5,7 +5,7 @@ void ratApplyLight(in RatScratchPipelineFragmentOutput fragmentOutput, in <%- li
 	{
 	<% for _, material in ipairs(materials) do %>
 	<% if material.source.light then %>
-		case RAT_SCRATCH_MATERIAL_TYPE_<%- material.name -%>:
+		case RAT_SCRATCH_<%- Text.camelCaseToUpperSnakeCase(material.name) %>_MATERIAL_ID:
 			ratApply<%- material.name -%>FragmentLight(fragmentOutput, light, result);
 			break;
 	<% end %>

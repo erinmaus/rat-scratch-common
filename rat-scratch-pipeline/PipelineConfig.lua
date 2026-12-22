@@ -172,9 +172,18 @@ function PipelineConfig:serialize()
 	}
 end
 
---- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
-function PipelineConfig:getVirtualShaders()
-	return self.virtualShaders
+--- @param virtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+--- @return boolean
+function PipelineConfig:mergeVirtualShaders(virtualShaders)
+	for _, shaderFragmentResource in pairs(self.virtualShaders) do
+		if not shaderFragmentResource:getIsReady() then
+			return false
+		end
+	end
+
+	ShaderPreprocessor.mergeVirtualShaders(virtualShaders, self.virtualShaders)
+
+	return true
 end
 
 --- @param other RatScratch.Pipeline.PipelineConfig

@@ -6,7 +6,7 @@
 #include "@Pipeline/Common/Types/Fragment.common.glsl"
 #include "@Pipeline/Common/Camera.common.glsl"
 
-#include "@Generated/Pipeline/Material/Properties.common.glsl"
+#include "@Generated/PropertySchemas/Material.common.glsl"
 #include "@Generated/Pipeline/Material/Fragment.common.glsl"
 
 layout(location = 0) out vec2 rat_ShadowBufferDepth;

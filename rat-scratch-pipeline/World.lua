@@ -19,6 +19,7 @@ local RaycastWorld = require("rat-scratch-pipeline.RaycastWorld")
 local ResourceTracker = require("rat-scratch-pipeline.impl.ResourceTracker")
 local ResourceTrackerEvent =
 	require("rat-scratch-pipeline.impl.ResourceTrackerEvent")
+local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
 
 --- @class RatScratch.Pipeline.World : RatScratch.Common.BaseObject
 --- @field private pipelineRuntime RatScratch.Pipeline.PipelineRuntime
@@ -319,9 +320,9 @@ function World:_tryAddTexture(resource)
 	end
 
 	local imageData = resource:get()
-	local materialPipeline = self.pipelines:get(MaterialPipeline)
-	if not materialPipeline:hasTexture(imageData) then
-		materialPipeline:addTexture(imageData)
+	local texturePipeline = self:getPipeline(TexturePipeline)
+	if not texturePipeline:hasTexture(imageData) then
+		texturePipeline:addTexture(imageData)
 	end
 end
 
@@ -332,9 +333,9 @@ function World:_tryRemoveTexture(imageData)
 		return
 	end
 
-	local materialPipeline = self.pipelines:get(MaterialPipeline)
-	if materialPipeline:hasTexture(imageData) then
-		materialPipeline:removeTexture(imageData)
+	local texturePipeline = self:getPipeline(TexturePipeline)
+	if texturePipeline:hasTexture(imageData) then
+		texturePipeline:removeTexture(imageData)
 	end
 end
 
@@ -590,7 +591,7 @@ end
 --- @private
 --- @param objectHandle RatScratch.Pipeline.ObjectHandle
 function World:_updateObjectHandleMaterials(objectHandle)
-	local materialPipeline = self.pipelines:get(MaterialPipeline)
+	local materialPipeline = self:getPipeline(MaterialPipeline)
 
 	local modelInstances = self.objectHandleToModelInstancesHandle[objectHandle]
 
@@ -719,6 +720,7 @@ function World:flush()
 	self.raycastWorld:flush()
 
 	self.pipelines:get(AnimationPipeline):flush()
+	self.pipelines:get(TexturePipeline):flush()
 	self.pipelines:get(MaterialPipeline):flush()
 	self.pipelines:get(ModelPipeline):flush()
 
@@ -736,7 +738,7 @@ function World:flush()
 	end
 
 	self.pipelines:get(AnimationPipeline):update()
-	self.pipelines:get(MaterialPipeline):update()
+	self:getPipeline(MaterialPipeline):update()
 	self.pipelines:get(ModelPipeline):update()
 
 	self.pipelines:get(ObjectPipeline):update()

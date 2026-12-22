@@ -11,6 +11,7 @@ local Object = require("rat-scratch-common").Object
 local Table = require("rat-scratch-common").Table
 local PipelineConfig = require("rat-scratch-pipeline").PipelineConfig
 local PipelineRuntime = require("rat-scratch-pipeline").PipelineRuntime
+local Pipelines = require("rat-scratch-pipeline").Pipelines
 local AnimationPipeline = require("rat-scratch-pipeline").AnimationPipeline
 local ShaderPreprocessor = require("rat-scratch-graphics").ShaderPreprocessor
 
@@ -41,8 +42,9 @@ function demo.load()
 
 	demo.gltf = { scene = scene, model = model }
 
-	demo.pipeline =
-		AnimationPipeline(PipelineRuntime(PipelineConfig.loadDefault()))
+	local pipelines = Pipelines(PipelineRuntime(PipelineConfig.loadDefault()))
+
+	demo.pipeline = pipelines:get(AnimationPipeline)
 	demo.pipeline:loadDefaultShaders()
 
 	demo.pipeline:addSkeleton(model:getSkeleton())

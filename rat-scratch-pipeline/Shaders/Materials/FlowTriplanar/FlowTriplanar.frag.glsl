@@ -1,4 +1,5 @@
 #include "@Pipeline/Common/Types/Materials.common.glsl"
+#include "@Pipeline/Common/Buffers/Materials.common.glsl"
 #include "@Pipeline/Common/Textures/Sample.common.glsl"
 
 vec3 ratBlendNormal(vec3 base, vec3 detail)
@@ -70,7 +71,8 @@ void ratApplyFragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
 							  inout RatScratchPipelineFragmentOutput fragmentOutput)
 {
 	RatScratchFlowTriplanarMaterialProperties materialProperties;
-	ratGetFlowTriplanarMaterialProperties(fragmentInput.materialInstance, materialProperties);
+	ratGetFlowTriplanarMaterialProperties(rat_MaterialInstances[fragmentInput.materialInstance].propertyIndexCount.x,
+										  materialProperties);
 
 	vec4 normalTextureSample =
 		ratTextureToNormal(ratSampleLinearTexture(materialProperties.flowTexture, fragmentInput.textureCoordinate));

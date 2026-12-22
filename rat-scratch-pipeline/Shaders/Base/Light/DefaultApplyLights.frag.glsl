@@ -23,8 +23,8 @@ void ratApplyDefaultFragmentLight(in RatScratchPipelineFragmentOutput fragmentOu
 {
 	float shadow = 1.0; // TODO: Implement actual shadow sampling
 	vec3 cameraPosition = rat_Cameras[fragmentOutput.cameraIndex].inverseViewTransform[3].xyz;
-	ratApplyPBR(fragmentOutput, safeNormalize(directionalLight.direction), directionalLight.color.rgb * shadow,
-				cameraPosition, result);
+	ratApplyPBR(fragmentOutput, safeNormalize(directionalLight.direction),
+				directionalLight.color.rgb * shadow * fragmentOutput.albedo.a, cameraPosition, result);
 	result.fluorescence +=
 		fragmentOutput.fluorescence *
 		vec3(max(dot(fragmentOutput.normal, directionalLight.direction), 0.0) * directionalLight.ultraviolet);
@@ -41,7 +41,8 @@ void ratApplyDefaultFragmentLight(in RatScratchPipelineFragmentOutput fragmentOu
 	float shadow =
 		ratSampleCubeShadowTexture(pointLight.shadowTextureIndexCount, fragmentOutput.position, pointLight.position);
 	vec3 cameraPosition = rat_Cameras[fragmentOutput.cameraIndex].inverseViewTransform[3].xyz;
-	ratApplyPBR(fragmentOutput, L, pointLight.color.rgb * attenuation * shadow, cameraPosition, result);
+	ratApplyPBR(fragmentOutput, L, pointLight.color.rgb * attenuation * shadow * fragmentOutput.albedo.a,
+				cameraPosition, result);
 	result.fluorescence += fragmentOutput.fluorescence * vec3(attenuation * pointLight.ultraviolet);
 }
 
@@ -58,6 +59,7 @@ void ratApplyDefaultFragmentLight(in RatScratchPipelineFragmentOutput fragmentOu
 	float intensity = clamp((theta - epsilon) / (1.0 - epsilon), 0.0, 1.0);
 	float shadow = 1.0; // TODO: Implement actual shadow sampling
 	vec3 cameraPosition = rat_Cameras[fragmentOutput.cameraIndex].inverseViewTransform[3].xyz;
-	ratApplyPBR(fragmentOutput, L, spotLight.color.rgb * attenuation * intensity * shadow, cameraPosition, result);
+	ratApplyPBR(fragmentOutput, L, spotLight.color.rgb * attenuation * intensity * shadow * fragmentOutput.albedo.a,
+				cameraPosition, result);
 	result.fluorescence += fragmentOutput.fluorescence * vec3(attenuation * intensity * shadow * spotLight.ultraviolet);
 }

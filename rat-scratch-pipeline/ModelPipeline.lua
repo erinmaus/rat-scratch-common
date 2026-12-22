@@ -26,7 +26,7 @@ local Transform = require("rat-scratch-math").Transform
 --- @field private dirtyModelBuffers table<RatScratch.Pipeline.Graphics3D.PipelineModel, true>
 --- @field private modelInstances table<RatScratch.Pipeline.ModelPipeline.ModelInstancesHandle, true>
 --- @field private dirtyModelInstances table<RatScratch.Pipeline.ModelPipeline.ModelInstancesHandle, true>
---- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.ModelPipeline
+--- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.ModelPipeline
 local ModelPipeline = Object(Pipeline)
 
 ModelPipeline.MODEL_INSTANCE_FORMAT = {
@@ -82,9 +82,9 @@ ModelPipeline.DEFAULT_MODEL_INSTANCE_COUNT = 2048
 ModelPipeline.DEFAULT_MESH_INSTANCE_COUNT = ModelPipeline.DEFAULT_MODEL_INSTANCE_COUNT
 	* 16
 
---- @param pipelineRuntime RatScratch.Pipeline.PipelineRuntime
-function ModelPipeline:new(pipelineRuntime)
-	Pipeline.new(self, pipelineRuntime)
+--- @param pipelines RatScratch.Pipeline.Pipelines
+function ModelPipeline:new(pipelines)
+	Pipeline.new(self, pipelines)
 
 	local staticFormats = {}
 	for i = 1, self:getPipelineConfig():getVertexFormatCountByRole("static") do
