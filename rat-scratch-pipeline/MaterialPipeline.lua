@@ -239,6 +239,9 @@ local MaterialPipeline = Object(Pipeline)
 
 MaterialPipeline.DEFAULT_LIGHT_MODEL_NAME = "PBR"
 
+MaterialPipeline.APPLY_LIGHTS_VIRTUAL_PATH =
+	"generated:/Pipeline/Path/Opaque/Light/ApplyLights.common.glsl"
+
 MaterialPipeline.DEFAULT_LIGHT_MATERIAL = PipelineMaterial.fromDefinition({
 	name = "builtin::default",
 	passes = { "deferred", "forward" },
@@ -1833,7 +1836,7 @@ end
 --- @private
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
 --- @param variables table
---- @param schemaVirtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
+--- @param schemaVirtualPaths? table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
 --- @return RatScratch.Graphics.ShaderPreprocessOptions
 function MaterialPipeline:_getMaterialTemplateShaderConfig(
 	baseConfig,
@@ -1851,14 +1854,8 @@ end
 
 --- @private
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
---- @param variables table
---- @param schemaVirtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
 --- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
-function MaterialPipeline:_rebuildShadeTemplateShaders(
-	baseConfig,
-	variables,
-	schemaVirtualPaths
-)
+function MaterialPipeline:_rebuildShadeTemplateShaders(baseConfig)
 	local result = {}
 
 	for materialIndex, material in ipairs(self.materialsByIndex) do
@@ -1870,19 +1867,9 @@ function MaterialPipeline:_rebuildShadeTemplateShaders(
 		if not result[typesPath] then
 			result[typesPath] = self:_rebuildMaterialTemplateShader(
 				"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
-				self:_getMaterialTemplateShaderConfig(
-					baseConfig,
-					{},
-					schemaVirtualPaths
-				)
+				self:_getMaterialTemplateShaderConfig(baseConfig, {})
 			)
 		end
-
-		local variables = self:_generateShadePropertiesShaderVariables(
-			material,
-			materialIndex,
-			lightModel
-		)
 
 		result[MaterialPipeline._getShadePropertiesVirtualPath(
 			lightModel:getName(),
@@ -1892,8 +1879,11 @@ function MaterialPipeline:_rebuildShadeTemplateShaders(
 				"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
 				self:_getMaterialTemplateShaderConfig(
 					baseConfig,
-					variables,
-					schemaVirtualPaths
+					self:_generateShadePropertiesShaderVariables(
+						material,
+						materialIndex,
+						lightModel
+					)
 				)
 			)
 	end
@@ -1962,45 +1952,8 @@ function MaterialPipeline:_rebuildMaterialTemplateShadersPass(
 			"@Pipeline/Base/Material/Vertex.template.glsl",
 			config
 		),
-		["generated:/Pipeline/Path/Opaque/Light/ApplyLights.common.glsl"] = self:_rebuildMaterialTemplateShader(
+		[MaterialPipeline.APPLY_LIGHTS_VIRTUAL_PATH] = self:_rebuildMaterialTemplateShader(
 			"@Pipeline/Base/Light/ApplyLights.template.glsl",
-			config
-		),
-	}
-
-	local success = self.propertySchemas:mergeVirtualShaders(result)
-	success = success and self:getPipelineConfig():mergeVirtualShaders(result)
-
-	if not success then
-		return nil
-	end
-
-	return result
-end
-
---- @private
---- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
---- @param variables table
---- @param schemaVirtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
---- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>?
-function MaterialPipeline:_rebuildVisibilityTemplateShadersPass(
-	baseConfig,
-	variables,
-	schemaVirtualPaths
-)
-	local config = self:_getMaterialTemplateShaderConfig(
-		baseConfig,
-		variables,
-		schemaVirtualPaths
-	)
-
-	local result = {
-		["generated:/Pipeline/Material/Vertex.vert.glsl"] = self:_rebuildMaterialTemplateShader(
-			"@Pipeline/Base/Material/Vertex.template.glsl",
-			config
-		),
-		["generated:/Pipeline/Material/Fragment.common.glsl"] = self:_rebuildMaterialTemplateShader(
-			"@Pipeline/Base/Material/Fragment.template.glsl",
 			config
 		),
 	}
@@ -2058,6 +2011,81 @@ function MaterialPipeline:_getShaderVirtualPaths(...)
 	)
 
 	return virtualPaths
+end
+
+--- @private
+--- @param requested table<string, boolean>
+--- @param ... table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+--- @return table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>?
+function MaterialPipeline:_resolveScopedVirtualPaths(requested, ...)
+	local virtualPaths = {}
+
+	for requestedPath in pairs(requested) do
+		local shaderFragmentResource
+
+		for sourceIndex = 1, select("#", ...) do
+			local bucketResource = select(sourceIndex, ...)[requestedPath]
+
+			if bucketResource ~= nil then
+				shaderFragmentResource = bucketResource
+				break
+			end
+		end
+
+		if
+			shaderFragmentResource == nil
+			or not shaderFragmentResource:getIsReady()
+		then
+			return nil
+		end
+
+		virtualPaths[requestedPath] = {
+			source = shaderFragmentResource:get().source,
+			dependencies = ResourceLoader.getDependencies(
+				shaderFragmentResource:getID()
+			) or {},
+		}
+	end
+
+	return virtualPaths
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param lightModel RatScratch.Pipeline.LightModel
+--- @param extraVirtualPaths table<string, boolean>
+--- @return table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>?
+function MaterialPipeline:_getComputeVirtualPaths(
+	material,
+	lightModel,
+	extraVirtualPaths
+)
+	local lightModelName = lightModel:getName()
+	local materialName = material:getName()
+
+	local schemaVirtualShaders =
+		self.propertySchemas:getSchemaVirtualShaders(materialName)
+
+	local requested = {}
+	for virtualPath in pairs(schemaVirtualShaders) do
+		requested[virtualPath] = true
+	end
+	requested[MaterialPipeline._getShadePropertiesVirtualPath(
+		lightModelName,
+		materialName
+	)] =
+		true
+	requested[MaterialPipeline._getShadeTypesVirtualPath(lightModelName)] = true
+	for extraVirtualPath in pairs(extraVirtualPaths) do
+		requested[extraVirtualPath] = true
+	end
+
+	return self:_resolveScopedVirtualPaths(
+		requested,
+		schemaVirtualShaders,
+		self.virtualShaders.deferred,
+		self.virtualShaders.shade
+	)
 end
 
 --- @private
@@ -2209,9 +2237,10 @@ function MaterialPipeline:_rebuildShadeShaders(qualityPreset, baseConfig)
 
 	for materialIndex, material in ipairs(self.materialsByIndex) do
 		local variables = self:_generateShadeShaderVariables(material)
-		local virtualPaths = self:_getShaderVirtualPaths(
-			self.virtualShaders.deferred,
-			self.virtualShaders.shade
+		local virtualPaths = self:_getComputeVirtualPaths(
+			material,
+			self.lightModelByMaterial[material],
+			{ ["generated:/Pipeline/Vertex/Vertex.vert.glsl"] = true }
 		)
 
 		assert(
@@ -2227,7 +2256,7 @@ function MaterialPipeline:_rebuildShadeShaders(qualityPreset, baseConfig)
 				rootPath = baseConfig.rootPath,
 				rootPaths = baseConfig.rootPaths,
 				virtualPaths = virtualPaths,
-				variables = self:_generateShadeShaderVariables(material),
+				variables = variables,
 			}
 		)
 	end
@@ -2247,12 +2276,16 @@ function MaterialPipeline:_rebuildLightShaders(qualityPreset, baseConfig)
 			self:getLightModelInstanceByIndex(lightModelInstanceIndex)
 		local material = lightModelInstance:getMaterial()
 		local lightModel = lightModelInstance:getLightModel()
+
 		local variables =
 			self:_generateLightShaderVariables(material, lightModel)
-		local virtualPaths = self:_getShaderVirtualPaths(
-			self.virtualShaders.deferred,
-			self.virtualShaders.shade
-		)
+		local virtualPaths =
+			self:_getComputeVirtualPaths(material, lightModel, {
+				[MaterialPipeline._getMaterialLightModelVirtualPath(
+					material:getName(),
+					lightModel:getName()
+				)] = true,
+			})
 
 		assert(
 			virtualPaths,
@@ -2268,10 +2301,7 @@ function MaterialPipeline:_rebuildLightShaders(qualityPreset, baseConfig)
 					rootPath = baseConfig.rootPath,
 					rootPaths = baseConfig.rootPaths,
 					virtualPaths = virtualPaths,
-					variables = self:_generateLightShaderVariables(
-						lightModelInstance:getMaterial(),
-						lightModelInstance:getLightModel()
-					),
+					variables = variables,
 				}
 			)
 	end
@@ -2439,41 +2469,22 @@ function MaterialPipeline:_buildVirtualShaders()
 	local variables = self:_generateMaterialsShaderVariables()
 	local baseConfig = self:_getShaderPreprocessorBaseConfig()
 
-	local deferredShaders = self:_rebuildMaterialTemplateShadersPass(
+	local materialShaders = self:_rebuildMaterialTemplateShadersPass(
 		baseConfig,
 		variables,
 		schemaVirtualPaths
 	)
-	local forwardShaders = self:_rebuildMaterialTemplateShadersPass(
-		baseConfig,
-		variables,
-		schemaVirtualPaths
-	)
-	local depthShaders = self:_rebuildMaterialTemplateShadersPass(
-		baseConfig,
-		variables,
-		schemaVirtualPaths
-	)
-	local visibilityShaders = self:_rebuildVisibilityTemplateShadersPass(
-		baseConfig,
-		variables,
-		schemaVirtualPaths
-	)
-	local shadeShaders = self:_rebuildShadeTemplateShaders(
-		baseConfig,
-		variables,
-		schemaVirtualPaths
-	)
+	local shadeShaders = self:_rebuildShadeTemplateShaders(baseConfig)
 
-	if
-		deferredShaders == nil
-		or forwardShaders == nil
-		or depthShaders == nil
-		or visibilityShaders == nil
-		or shadeShaders == nil
-	then
+	if materialShaders == nil or shadeShaders == nil then
 		return false
 	end
+
+	local deferredShaders = Table.cloneHash(materialShaders)
+	local forwardShaders = Table.cloneHash(materialShaders)
+	local depthShaders = Table.cloneHash(materialShaders)
+	local visibilityShaders = Table.cloneHash(materialShaders)
+	visibilityShaders[MaterialPipeline.APPLY_LIGHTS_VIRTUAL_PATH] = nil
 
 	local evaluateShaders = self:_rebuildMaterialLightModelShaders(baseConfig)
 	for filename, shaderFragmentResource in pairs(evaluateShaders) do

@@ -390,10 +390,14 @@ do
 
 		if source.virtualPaths then
 			for k, v in pairs(source.virtualPaths) do
-				virtualPaths[k] = {
-					source = v.source,
-					dependencies = v.dependencies,
-				}
+				if type(v) == "table" and v.source ~= nil then
+					virtualPaths[k] = v
+				else
+					virtualPaths[k] = {
+						source = v.source,
+						dependencies = v.dependencies,
+					}
+				end
 			end
 		elseif source.virtualPaths == false then
 			virtualPaths = false
