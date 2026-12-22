@@ -2,7 +2,7 @@ local Object = require("rat-scratch-common").Object
 local Vector3 = require("rat-scratch-math").Vector3
 local Light = require("rat-scratch-pipeline.Light")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
-local Pack = require("rat-scratch-pipeline.Utility.Pack")
+local Pack = require("rat-scratch-graphics").Pack
 
 --- @class RatScratch.Pipeline.DirectionalLight : RatScratch.Pipeline.Light
 --- @field direction RatScratch.Math.Vector3

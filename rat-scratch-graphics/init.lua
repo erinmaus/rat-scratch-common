@@ -13,6 +13,7 @@ return {
 	Graphics3D = require("rat-scratch-graphics.Graphics3D"),
 	LinearColor = require("rat-scratch-graphics.LinearColor"),
 	MeshBVH = require("rat-scratch-graphics.MeshBVH"),
+	Pack = require("rat-scratch-graphics.Pack"),
 	PixelFormat = require("rat-scratch-graphics.PixelFormat"),
 	ShaderPreprocessor = require("rat-scratch-graphics.ShaderPreprocessor"),
 }

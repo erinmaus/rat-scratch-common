@@ -1,6 +1,7 @@
 local bit = require("bit")
 local Vector3 = require("rat-scratch-math").Vector3
 local Common = require("rat-scratch-math").Common
+local assert = require("rat-scratch-common").Debug.assert
 
 local Pack = {}
 
@@ -163,6 +164,135 @@ function Pack.unpackBoneIndices2(x, y)
 	local bw = bit.band(bit.lshift(y, 16), 16)
 
 	return bx, by, bz, bw
+end
+
+--- @param x number
+--- @param y number
+--- @param z number
+--- @return integer
+function Pack.packHalfNormal2(x, y, z)
+	assert(false, "not-yet-implemented")
+end
+
+--- @param value integer
+--- @return number, number, number
+function Pack.unpackHalfNormal2(value)
+	assert(false, "not-yet-implemented")
+end
+
+--- @param x number
+--- @param y number
+--- @return integer
+function Pack.packHalf2x16(x, y)
+	assert(false, "not-yet-implemented")
+end
+
+--- @param value integer
+--- @return number, number
+function Pack.unpackHalf2x16(value)
+	assert(false, "not-yet-implemented")
+end
+
+--- @param x number
+--- @param y number
+--- @param z number
+--- @return integer, integer
+function Pack.packHDRColor(x, y, z)
+	assert(false, "not-yet-implemented")
+end
+
+--- @param x integer
+--- @param y integer
+--- @return number, number, number
+function Pack.unpackHDRColor(x, y)
+	assert(false, "not-yet-implemented")
+end
+
+--- @private
+Pack._TRANSFORM_INPUT_COMPONENT_COUNT = {
+	[Pack.packUnorm4x8] = 4,
+	[Pack.unpackUnorm4x8] = 1,
+	[Pack.packNormal2] = 3,
+	[Pack.unpackNormal2] = 2,
+	[Pack.packHalfNormal2] = 3,
+	[Pack.unpackHalfNormal2] = 1,
+	[Pack.packHalf2x16] = 2,
+	[Pack.unpackHalf2x16] = 1,
+	[Pack.packHDRColor] = 3,
+	[Pack.unpackHDRColor] = 2,
+	[Pack.packTangent3] = 4,
+	[Pack.unpackTangent3] = 3,
+	[Pack.packBoneIndices2] = 4,
+	[Pack.unpackBoneIndices2] = 2,
+}
+
+--- @private
+Pack._TRANSFORM_OUTPUT_COMPONENT_COUNT = {
+	[Pack.packUnorm4x8] = 1,
+	[Pack.unpackUnorm4x8] = 4,
+	[Pack.packNormal2] = 2,
+	[Pack.unpackNormal2] = 3,
+	[Pack.packHalfNormal2] = 1,
+	[Pack.unpackHalfNormal2] = 3,
+	[Pack.packHalf2x16] = 1,
+	[Pack.unpackHalf2x16] = 2,
+	[Pack.packHDRColor] = 2,
+	[Pack.unpackHDRColor] = 3,
+	[Pack.packTangent3] = 3,
+	[Pack.unpackTangent3] = 4,
+	[Pack.packBoneIndices2] = 2,
+	[Pack.unpackBoneIndices2] = 4,
+}
+
+--- @param transform (string | fun())
+--- @return integer
+function Pack.getInputComponentCount(transform)
+	transform = Pack[transform] or transform
+
+	local count = Pack._TRANSFORM_INPUT_COMPONENT_COUNT[transform]
+	assert(count, "unknown pack transform '%s'", tostring(transform))
+
+	return count
+end
+
+--- @param transform (string | fun())
+--- @return integer
+function Pack.getOutputComponentCount(transform)
+	transform = Pack[transform] or transform
+
+	local count = Pack._TRANSFORM_OUTPUT_COMPONENT_COUNT[transform]
+	assert(count, "unknown pack transform '%s'", tostring(transform))
+
+	return count
+end
+
+--- @private
+Pack._TRANSFORM_OUTPUT_FORMATS = {
+	[Pack.packUnorm4x8] = "uint32",
+	[Pack.unpackUnorm4x8] = "floatvec4",
+	[Pack.packNormal2] = "floatvec2",
+	[Pack.unpackNormal2] = "floatvec3",
+	[Pack.packHalfNormal2] = "uint32",
+	[Pack.unpackHalfNormal2] = "floatvec3",
+	[Pack.packHalf2x16] = "uint32",
+	[Pack.unpackHalf2x16] = "floatvec2",
+	[Pack.packHDRColor] = "uint32vec2",
+	[Pack.unpackHDRColor] = "floatvec3",
+	[Pack.packTangent3] = "floatvec3",
+	[Pack.unpackTangent3] = "floatvec4",
+	[Pack.packBoneIndices2] = "uint32vec2",
+	[Pack.unpackBoneIndices2] = "uint32vec4",
+}
+
+--- @param transform (string | fun())
+--- @return string
+function Pack.getOutputFormat(transform)
+	transform = Pack[transform] or transform
+
+	local outputFormat = Pack._TRANSFORM_OUTPUT_FORMATS[transform]
+	assert(outputFormat, "unknown pack transform '%s'", tostring(transform))
+
+	return outputFormat
 end
 
 return Pack

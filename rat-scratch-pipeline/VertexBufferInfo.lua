@@ -1,7 +1,7 @@
 local Object = require("rat-scratch-common").Object
 local assert = require("rat-scratch-common").Debug.assert
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
-local Pack = require("rat-scratch-pipeline.Utility.Pack")
+local Pack = require("rat-scratch-graphics").Pack
 
 --- @class RatScratch.Pipeline.VertexBufferInfo : RatScratch.Common.BaseObject
 --- @overload fun(info: RatScratch.Pipeline.PipelineDefinitionVertexBuffer): RatScratch.Pipeline.VertexBufferInfo
