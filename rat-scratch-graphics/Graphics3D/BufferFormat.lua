@@ -295,6 +295,23 @@ local FLOAT_SCALAR_TYPES = {
 	float = true,
 }
 
+local SCALAR_MARSHAL_TRANSFORMS = {
+	float = {
+		uint32 = "floatBitsToUint",
+		int32 = "floatBitsToInt",
+	},
+	int32 = {
+		float = "intBitsToFloat",
+		uint32 = "uint",
+	},
+	uint32 = {
+		float = "uintBitsToFloat",
+		int32 = "int",
+	},
+	int16 = {},
+	uint16 = {},
+}
+
 local DEFAULT_MISSING_COMPONENT_VALUES =
 	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
 
@@ -333,6 +350,29 @@ end
 --- @param format string
 function BufferFormat.getFormatShaderType(format)
 	return SHADER_TYPE[format]
+end
+
+--- @param fromFormat string
+--- @param toFormat string
+--- @return string
+function BufferFormat.getFormatMarshalTransform(fromFormat, toFormat)
+	local fromScalar = BufferFormat.getFormatScalar(fromFormat)
+	local toScalar = BufferFormat.getFormatScalar(toFormat)
+
+	if fromScalar == toScalar then
+		return BufferFormat.getFormatShaderType(toFormat)
+	end
+
+	local transform = SCALAR_MARSHAL_TRANSFORMS[fromScalar]
+		and SCALAR_MARSHAL_TRANSFORMS[fromScalar][toScalar]
+	assert(
+		transform,
+		"no lossless marshal transform from format '%s' to format '%s'",
+		fromFormat,
+		toFormat
+	)
+
+	return transform
 end
 
 --- @param scalar string
@@ -541,6 +581,7 @@ end
 
 --- @param format RatScratch.Graphics.Graphics3D.MeshFormatAttribute[] | RatScratch.Graphics.Graphics3D.BufferFormat
 --- @param baseFormat RatScratch.Graphics.Graphics3D.BufferFormatAttribute[]
+--- @return RatScratch.Graphics.Graphics3D.BufferFormat
 function BufferFormat.extendFormat(format, baseFormat)
 	--- @type RatScratch.Graphics.Graphics3D.BufferFormat
 	local formatInstance = Object.isDerived(
