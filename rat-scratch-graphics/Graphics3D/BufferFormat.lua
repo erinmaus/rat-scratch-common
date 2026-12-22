@@ -133,6 +133,10 @@ local ATTRIBUTE_COMPONENTS = {
 	floatmat4x4 = 16,
 }
 
+function BufferFormat.isValidAttributeFormat(format)
+	return ATTRIBUTE_COMPONENTS[format] ~= nil
+end
+
 local EXPANDED_ATTRIBUTE_FORMAT = {
 	float = "floatvec4",
 	floatvec2 = "floatvec4",
@@ -225,6 +229,18 @@ local SCALAR_TYPE = {
 	floatmat4x4 = "float",
 }
 
+local MATRIX_COLUMN_ROWS = {
+	floatmat2x2 = { 2, 2 },
+	floatmat2x3 = { 2, 3 },
+	floatmat2x4 = { 2, 4 },
+	floatmat3x2 = { 3, 2 },
+	floatmat3x3 = { 3, 3 },
+	floatmat3x4 = { 3, 4 },
+	floatmat4x2 = { 4, 2 },
+	floatmat4x3 = { 4, 3 },
+	floatmat4x4 = { 4, 4 },
+}
+
 local SCALAR_TO_FORMAT = {
 	float = {
 		"float",
@@ -281,6 +297,23 @@ local FLOAT_SCALAR_TYPES = {
 
 local DEFAULT_MISSING_COMPONENT_VALUES =
 	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+--- @param format string
+--- @return integer, integer
+function BufferFormat.getFormatDimensions(format)
+	local matrix = MATRIX_COLUMN_ROWS[format]
+
+	if matrix then
+		return unpack(matrix)
+	end
+
+	return BufferFormat.getFormatComponentCount(format), 1
+end
+
+--- @param format string
+function BufferFormat.isFormatMatrix(format)
+	return MATRIX_COLUMN_ROWS[format] ~= nil
+end
 
 --- @param format string
 function BufferFormat.getFormatScalar(format)
