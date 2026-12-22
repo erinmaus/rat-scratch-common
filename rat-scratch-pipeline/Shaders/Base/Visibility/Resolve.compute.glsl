@@ -29,39 +29,91 @@ restrict buffer rat_LightModelInstancePixelCountsBuffer
 uniform uvec2 rat_ScreenSize;
 uniform uint rat_CameraCount;
 
+shared uint rat_MaterialKeys[64];
+shared uint rat_LightModelKeys[64];
+
 void computemain()
 {
 	ivec3 pixel = ivec3(gl_GlobalInvocationID.xyz);
+	uint laneIndex = gl_LocalInvocationIndex;
 
-	if (pixel.x >= rat_ScreenSize.x || pixel.y >= rat_ScreenSize.y)
+	bool valid = pixel.x < rat_ScreenSize.x && pixel.y < rat_ScreenSize.y && pixel.z < rat_CameraCount;
+
+	uvec2 visibility = uvec2(RAT_SCRATCH_PIPELINE_SENTINEL, 0u);
+
+	if (valid)
 	{
-		return;
+		visibility = imageLoad(rat_Visibility, pixel).xy;
 	}
 
-	if (pixel.z >= rat_CameraCount)
+	bool covered = valid && visibility.x != RAT_SCRATCH_PIPELINE_SENTINEL;
+
+	uint materialKey = RAT_SCRATCH_PIPELINE_SENTINEL;
+	uint lightModelKey = RAT_SCRATCH_PIPELINE_SENTINEL;
+
+	if (covered)
 	{
-		return;
+		RatScratchPipelineDraw draw = rat_Draws[visibility.x];
+		RatScratchPipelineMeshInstance meshInstance = rat_MeshInstances[draw.meshInstanceIndex];
+
+		uint materialInstanceIndex = meshInstance.materialInstanceIndex;
+
+		imageStore(rat_GBufferBuiltin, pixel, uvec4(materialInstanceIndex, 0u, 0u, 0u));
+
+		materialKey = rat_MaterialInstances[materialInstanceIndex].materialDefinitionIndex;
+
+		uint lightModelInstanceIndex = rat_MaterialInstances[materialInstanceIndex].lightModelInstanceIndex;
+
+		if (lightModelInstanceIndex != RAT_SCRATCH_PIPELINE_SENTINEL)
+		{
+			lightModelKey = lightModelInstanceIndex;
+		}
 	}
 
-	uvec2 visibility = imageLoad(rat_Visibility, pixel).xy;
+	rat_MaterialKeys[laneIndex] = materialKey;
+	rat_LightModelKeys[laneIndex] = lightModelKey;
 
-	if (visibility.x == RAT_SCRATCH_PIPELINE_SENTINEL)
+	barrier();
+
+	uint materialRank = 0u;
+	uint materialTotal = 0u;
+	uint lightModelRank = 0u;
+	uint lightModelTotal = 0u;
+
+	for (uint index = 0u; index < 64u; ++index)
 	{
-		return;
+		uint key = rat_MaterialKeys[index];
+
+		if (key == materialKey)
+		{
+			materialTotal = materialTotal + 1u;
+
+			if (index < laneIndex)
+			{
+				materialRank = materialRank + 1u;
+			}
+		}
+
+		key = rat_LightModelKeys[index];
+
+		if (key == lightModelKey)
+		{
+			lightModelTotal = lightModelTotal + 1u;
+
+			if (index < laneIndex)
+			{
+				lightModelRank = lightModelRank + 1u;
+			}
+		}
 	}
 
-	RatScratchPipelineDraw draw = rat_Draws[visibility.x];
-	RatScratchPipelineMeshInstance meshInstance = rat_MeshInstances[draw.meshInstanceIndex];
-
-	uint materialInstanceIndex = meshInstance.materialInstanceIndex;
-	uint materialIndex = rat_MaterialInstances[materialInstanceIndex].materialDefinitionIndex;
-	uint lightModelInstanceIndex = rat_MaterialInstances[materialInstanceIndex].lightModelInstanceIndex;
-
-	imageStore(rat_GBufferBuiltin, pixel, uvec4(materialInstanceIndex, 0u, 0u, 0u));
-
-	atomicAdd(rat_MaterialPixelCounts[materialIndex].currentCount, 1u);
-	if (lightModelInstanceIndex != RAT_SCRATCH_PIPELINE_SENTINEL)
+	if (materialRank == 0u && materialKey != RAT_SCRATCH_PIPELINE_SENTINEL)
 	{
-		atomicAdd(rat_LightModelInstancePixelCounts[lightModelInstanceIndex].currentCount, 1u);
+		atomicAdd(rat_MaterialPixelCounts[materialKey].currentCount, materialTotal);
+	}
+
+	if (lightModelRank == 0u && lightModelKey != RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		atomicAdd(rat_LightModelInstancePixelCounts[lightModelKey].currentCount, lightModelTotal);
 	}
 }
