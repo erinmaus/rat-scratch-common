@@ -740,14 +740,13 @@ function PipelineRenderer:_binOpaqueOverflowBases(qualityPreset, result)
 end
 
 --- @param shader love.Shader
---- @param rendererPass RatScratch.Pipeline.RenderPass
-function PipelineRenderer:bind(shader, rendererPass)
-	self:_bindWorldUniforms(shader, rendererPass:getQualityPreset())
-	self:_bindSceneUniforms(
-		shader,
-		rendererPass:getScene(),
-		rendererPass:getQualityPreset()
-	)
+--- @param renderPass RatScratch.Pipeline.RenderPass
+--- @param qualityPreset? string
+function PipelineRenderer:bind(shader, renderPass, qualityPreset)
+	qualityPreset = qualityPreset or renderPass:getQualityPreset()
+
+	self:_bindWorldUniforms(shader, qualityPreset)
+	self:_bindSceneUniforms(shader, renderPass:getScene(), qualityPreset)
 end
 
 --- @param rendererPass RatScratch.Pipeline.RenderPass

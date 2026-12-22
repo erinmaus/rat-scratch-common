@@ -133,3 +133,8 @@ vec3 ratClipSpaceToScreenSpace(vec3 value, float w)
 {
 	return value / w * vec3(0.5) + vec3(0.5);
 }
+
+vec2 ratScreenSpaceToWindowSpace(vec2 screenPosition, uvec2 screenSize)
+{
+	return vec2(screenPosition.x, 1.0 - screenPosition.y) * vec2(screenSize);
+}

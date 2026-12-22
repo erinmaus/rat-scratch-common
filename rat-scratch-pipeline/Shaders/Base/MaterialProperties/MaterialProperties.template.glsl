@@ -43,7 +43,7 @@ void ratDiscard(inout RatScratchPipelineMaterialProperties properties)
 
 const uint RAT_SCRATCH_<%- Text.camelCaseToUpperSnakeCase(material.name) -%>_OVERFLOW_COMPONENTS = <%- material.properties.reservedComponents -%>u;
 
-void ratStore<%- material.name -%>Properties(ivec3 pixel, in RatScratchPipelineFragmentOutput fragmentOutput)
+void ratStore<%- material.name -%>Properties(ivec3 pixel, in RatScratchPipelineMaterialProperties fragmentOutput)
 {
 	<%- include("./Store/PackedProperties.template.glsl", variables({ material = material })) -%>
 	<%- include("./Store/Image.template.glsl", variables({ material = material })) -%>

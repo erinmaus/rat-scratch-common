@@ -12,6 +12,7 @@ local ShaderFragmentResourceType =
 	require("rat-scratch-pipeline.ShaderFragmentResourceType")
 local ResourceEvent = require("rat-scratch-resource").ResourceEvent
 local Resource = require("rat-scratch-resource").Resource
+local GBuffer = require("rat-scratch-pipeline.GBufferConfig")
 local LightModel = require("rat-scratch-pipeline.LightModel")
 local LightModelInstance = require("rat-scratch-pipeline.LightModelInstance")
 local Pack = require("rat-scratch-graphics").Pack
@@ -44,6 +45,9 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShaderType
 --- | "draw"
 --- | "light"
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.ShaderStage
+--- | "shade"
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.MaterialPropertyShaderVariableChannel {
 ---   attachment: string,
@@ -194,6 +198,7 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- @field private lightModelInstances RatScratch.Pipeline.LightModelInstance[]
 --- @field private lightModelInstancesByLightModel table<RatScratch.Pipeline.LightModel, table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModelInstance>>
 --- @field private materialLightModels table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, table<RatScratch.Pipeline.LightModel, true>>
+--- @field private computeShaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderStage, table<integer, RatScratch.Resource.Resource<love.Shader>>>>
 --- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.MaterialPipeline
 local MaterialPipeline = Object(Pipeline)
 
@@ -247,6 +252,8 @@ function MaterialPipeline:new(pipelines)
 
 	self.lightModelInstances = {}
 	self.lightModelInstancesByLightModel = {}
+
+	self.computeShaders = {}
 
 	self.virtualShadersDirty = true
 	self.materialIndexesDirty = true
@@ -608,23 +615,6 @@ function MaterialPipeline:_calculateMaterialReservedComponents(material)
 	end
 
 	return components
-end
-
---- @private
---- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @param lightModel RatScratch.Pipeline.LightModel
-function MaterialPipeline:_registerMaterialLightModelPair(material, lightModel)
-	local lightModels = self.materialLightModels[material]
-
-	if not lightModels then
-		lightModels = {}
-		self.materialLightModels[material] = lightModels
-	end
-
-	if not lightModels[lightModel] then
-		lightModels[lightModel] = true
-		self.virtualShadersDirty = true
-	end
 end
 
 --- @private
@@ -1221,6 +1211,23 @@ function MaterialPipeline:_rebuildMaterialLightModelShaders(baseConfig)
 	end
 
 	return result
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param lightModel RatScratch.Pipeline.LightModel
+function MaterialPipeline:_registerMaterialLightModelPair(material, lightModel)
+	local lightModels = self.materialLightModels[material]
+
+	if not lightModels then
+		lightModels = {}
+		self.materialLightModels[material] = lightModels
+	end
+
+	if not lightModels[lightModel] then
+		lightModels[lightModel] = true
+		self.virtualShadersDirty = true
+	end
 end
 
 --- @param material string | RatScratch.Pipeline.Graphics3D.PipelineMaterial
@@ -1846,6 +1853,41 @@ end
 --- @private
 --- @param qualityPreset string
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @return table<integer, RatScratch.Resource.Resource<love.Shader>>
+function MaterialPipeline:_rebuildShadeShaders(qualityPreset, baseConfig)
+	local result = {}
+
+	for materialIndex, material in ipairs(self.materialsByIndex) do
+		local variables = self:_generateShadeShaderVariables(material)
+		local virtualPaths = self:_getShaderVirtualPaths(
+			self.virtualShaders.deferred,
+			self.virtualShaders.shade
+		)
+
+		assert(
+			virtualPaths,
+			"virtual shader pool is not ready for material %s",
+			material:getName()
+		)
+
+		result[materialIndex] = self:getPipelineRuntime():loadComputeShader(
+			"@Pipeline/Base/Opaque/Shade.compute.glsl",
+			qualityPreset,
+			{
+				rootPath = baseConfig.rootPath,
+				rootPaths = baseConfig.rootPaths,
+				virtualPaths = virtualPaths,
+				variables = self:_generateShadeShaderVariables(material),
+			}
+		)
+	end
+
+	return result
+end
+
+--- @private
+--- @param qualityPreset string
+--- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
 function MaterialPipeline:_rebuildShaders(qualityPreset, baseConfig)
 	local deferredVirtualPaths =
 		self:_getShaderVirtualPaths(self.virtualShaders.deferred)
@@ -1928,6 +1970,45 @@ function MaterialPipeline:_rebuildShaders(qualityPreset, baseConfig)
 			),
 		},
 	}
+
+	self.computeShaders[qualityPreset] = {
+		shade = self:_rebuildShadeShaders(qualityPreset, baseConfig),
+	}
+
+	self:_validateShaderCompatibility(qualityPreset, "shade")
+end
+
+--- @private
+--- @param qualityPreset string
+--- @param stage string
+function MaterialPipeline:_validateShaderCompatibility(qualityPreset, stage)
+	local threadgroupSize
+	local count = stage == "shade" and self:getMaterialCount()
+		or self:getLightModelCount()
+
+	for index = 1, count do
+		local shaderResource =
+			self:getComputeShader(qualityPreset, stage, index)
+
+		if shaderResource and shaderResource:getIsReady() then
+			local localX, localY =
+				shaderResource:get():getLocalThreadgroupSize()
+			local size = stage == "shade" and localX or localX * localY
+
+			if not threadgroupSize then
+				threadgroupSize = size
+			else
+				assert(
+					threadgroupSize == size,
+					"%s shader %d has local threadgroup size %d but an earlier shader used %d",
+					stage,
+					index,
+					size,
+					threadgroupSize
+				)
+			end
+		end
+	end
 end
 
 --- @private
@@ -1982,12 +2063,18 @@ function MaterialPipeline:_buildVirtualShaders()
 		variables,
 		schemaVirtualPaths
 	)
+	local shadeShaders = self:_rebuildShadeTemplateShaders(
+		baseConfig,
+		variables,
+		schemaVirtualPaths
+	)
 
 	if
 		deferredShaders == nil
 		or forwardShaders == nil
 		or depthShaders == nil
 		or visibilityShaders == nil
+		or shadeShaders == nil
 	then
 		return false
 	end
@@ -2002,6 +2089,7 @@ function MaterialPipeline:_buildVirtualShaders()
 		forward = forwardShaders,
 		depth = depthShaders,
 		visibility = visibilityShaders,
+		shade = shadeShaders,
 	}
 
 	return true
@@ -2015,6 +2103,16 @@ function MaterialPipeline:_rebuildMaterialShaders()
 	for i = 1, runtime:getQualityPresetCount() do
 		self:_rebuildShaders(runtime:getQualityPreset(i), baseConfig)
 	end
+end
+
+--- @param qualityPreset string
+--- @param stage RatScratch.Pipeline.MaterialPipeline.ShaderStage
+--- @param materialIndex integer
+--- @return RatScratch.Resource.Resource<love.Shader>?
+function MaterialPipeline:getComputeShader(qualityPreset, stage, materialIndex)
+	local shaders = self.computeShaders[qualityPreset]
+
+	return shaders and shaders[stage] and shaders[stage][materialIndex] or nil
 end
 
 MaterialPipeline.DUMMY_SHADER_RESOURCE = Resource(-1)
@@ -2080,6 +2178,7 @@ end
 --- @private
 function MaterialPipeline:_flushMaterialInstances()
 	self.propertySchemas:update()
+
 	self.materialDefinitionsBuffer:flush()
 
 	for _, materialInstance in ipairs(self.materialInstancesByIndex) do

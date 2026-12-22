@@ -1,7 +1,8 @@
+#include "<%- path.properties -%>"
 #include "@Pipeline/Common/Gradient.common.glsl"
 
 void ratApplyNoneMaterial(in RatScratchPipelineVertexOutput fragment, in RatScratchPipelineDraw draw,
-						  inout RatScratchPipelineFragmentOutput result)
+						  inout RatScratchPipelineMaterialProperties result)
 {
 }
 
@@ -13,13 +14,13 @@ void ratApplyNoneMaterial(in RatScratchPipelineVertexOutput fragment, in RatScra
 #embed "<%- ancestor.source -%>"
 <% else %>
 void ratApply<%- ancestor.name -%>MaterialImpl(in RatScratchPipelineVertexOutput fragment, in RatScratchPipelineDraw draw,
-											   inout RatScratchPipelineFragmentOutput result)
+											   inout RatScratchPipelineMaterialProperties result)
 {
 }
 <% end %>
 
 void ratApply<%- ancestor.name -%>Material(in RatScratchPipelineVertexOutput fragment, in RatScratchPipelineDraw draw,
-											inout RatScratchPipelineFragmentOutput result)
+											inout RatScratchPipelineMaterialProperties result)
 {
 <% if ancestor.source then -%>
 	ratApply<%- ancestor.name -%>MaterialImpl(fragment, draw, result);

@@ -18,7 +18,7 @@ return {
 	ForwardRendererPass = require("rat-scratch-pipeline.ForwardRendererPass"),
 	GLTF = require("rat-scratch-pipeline.GLTF"),
 	HiZResult = require("rat-scratch-pipeline.HiZResult"),
-	GBuffer = require("rat-scratch-pipeline.GBuffer"),
+	GBufferConfig = require("rat-scratch-pipeline.GBufferConfig"),
 	Graphics3D = require("rat-scratch-pipeline.Graphics3D"),
 	IndexBufferInfo = require("rat-scratch-pipeline.IndexBufferInfo"),
 	IndirectDraw = require("rat-scratch-pipeline.IndirectDraw"),
@@ -43,6 +43,9 @@ return {
 		"rat-scratch-pipeline.OITForwardRendererPass"
 	),
 	OpaqueBinResult = require("rat-scratch-pipeline.OpaqueBinResult"),
+	OpaqueShadeRenderComputeStage = require(
+		"rat-scratch-pipeline.OpaqueShadeRenderComputeStage"
+	),
 	PerspectiveFOVCameraProjection = require(
 		"rat-scratch-pipeline.PerspectiveFOVCameraProjection"
 	),
@@ -71,6 +74,7 @@ return {
 	),
 	ReflectionRenderPass = require("rat-scratch-pipeline.ReflectionRenderPass"),
 	RenderBuffer = require("rat-scratch-pipeline.RenderBuffer"),
+	RenderComputeStage = require("rat-scratch-pipeline.RenderComputeStage"),
 	RenderPass = require("rat-scratch-pipeline.RenderPass"),
 	Resources = require("rat-scratch-pipeline.Resources"),
 	ScanChain = require("rat-scratch-pipeline.ScanChain"),

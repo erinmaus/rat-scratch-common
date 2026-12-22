@@ -10,7 +10,7 @@
 
 <% for dimension = 2, 4 do %>
 
-<%- vectorType -%><%- dimension -%> ratTemplateGetComponent(<%- vectorType -%><%- dimension -%> value, uint i, uint j)
+<%- vectorType == "vec" and "float" or vectorType == "ivec" and "int" or "uint" -%> ratTemplateGetComponent(<%- vectorType -%><%- dimension -%> value, uint i, uint j)
 {
 	return value[i];
 }
@@ -23,7 +23,7 @@
 	"mat4x2", "mat4x3", "mat4",
 }) do %>
 
-<%- matrixType -%> ratTemplateGetComponent(<%- matrixType -%> value, uint i, uint j)
+float ratTemplateGetComponent(<%- matrixType -%> value, uint i, uint j)
 {
 	return value[i][j];
 }

@@ -18,6 +18,7 @@ local Property = {}
 --- @class RatScratch.Pipeline.LightModelProperties.Attachment
 --- @field public name string
 --- @field public format RatScratch.Graphics.PixelFormat.Format
+--- @field public uniformName string
 --- @field public channelProperties string[]
 --- @field public channelComponents integer[]
 --- @field public channelPropertyComponents integer[]
@@ -524,6 +525,7 @@ function LightModelProperties._validateAttachments(definition, properties)
 		local attachment = {
 			name = name,
 			format = format,
+			uniformName = "rat_GBuffer" .. name,
 			channelProperties = channelProperties,
 			channelComponents = channelComponents,
 			channelPropertyComponents = channelPropertyComponents,
@@ -687,6 +689,12 @@ end
 function LightModelProperties:getAttachmentFormat(key)
 	local attachment = self:_getAttachment(key)
 	return attachment.format
+end
+
+--- @param key string | integer
+--- @return string
+function LightModelProperties:getAttachmentUniformName(key)
+	return self:_getAttachment(key).uniformName
 end
 
 --- @param key string | integer

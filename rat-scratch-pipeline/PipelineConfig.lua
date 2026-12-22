@@ -2,6 +2,7 @@ local PATH = ...
 local Object = require("rat-scratch-common").Object
 local assert = require("rat-scratch-common").Debug.assert
 local Table = require("rat-scratch-common").Table
+local GBufferConfig = require("rat-scratch-pipeline.GBufferConfig")
 local IndexBufferInfo = require("rat-scratch-pipeline.IndexBufferInfo")
 local MeshletFormat = require("rat-scratch-pipeline.MeshletFormat")
 local PipelineMeshShaderConfig =
@@ -42,6 +43,7 @@ local ShaderFragmentResourceType =
 --- @field private virtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 --- @field private vertexAttributes RatScratch.Pipeline.PipelineConfig.VertexAttribute[]?
 --- @field private lightModelProperties RatScratch.Pipeline.LightModelProperties?
+--- @field private gbuffer RatScratch.Pipeline.GBufferConfig
 local PipelineConfig = Object()
 
 PipelineConfig.VERTEX_BUFFER_ROLES = { "static", "skinned" }
@@ -103,6 +105,7 @@ function PipelineConfig:new(definition)
 	if definition.material then
 		self.lightModelProperties =
 			LightModelProperties.fromDefinition(definition.material)
+		self.gbuffer = GBufferConfig(self)
 	end
 
 	self.virtualShaders = {
@@ -114,6 +117,10 @@ end
 
 function PipelineConfig:getMeshletFormat()
 	return self.meshletFormat
+end
+
+function PipelineConfig:getGBufferConfig()
+	return self.gbuffer
 end
 
 --- @return RatScratch.Pipeline.LightModelProperties

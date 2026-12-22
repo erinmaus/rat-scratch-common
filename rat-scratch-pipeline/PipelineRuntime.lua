@@ -306,6 +306,11 @@ function PipelineRuntime:getConfig()
 	return self.config
 end
 
+--- @return RatScratch.Pipeline.LightModelProperties
+function PipelineRuntime:getLightModelProperties()
+	return self.config:getLightModelProperties()
+end
+
 --- @return integer
 function PipelineRuntime:getQualityPresetCount()
 	return #self.qualityPresets

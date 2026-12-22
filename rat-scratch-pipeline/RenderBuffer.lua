@@ -23,19 +23,25 @@ local Table = require("rat-scratch-common").Table
 --- @overload fun(format: love.PixelFormat[], depthStencilFormat?: love.PixelFormat): RatScratch.Pipeline.RenderBuffer
 local RenderBuffer = Object()
 
-local COMPUTE_WRITABLE_TEXTURE_FORMATS = love.graphics.getTextureFormats({
-	canvas = true,
-	computewrite = true,
-})
+local COMPUTE_WRITABLE_TEXTURE_FORMATS = love.graphics
+		and love.graphics.getTextureFormats({
+			canvas = true,
+			computewrite = true,
+		})
+	or {}
 
-local COMPUTE_READABLE_TEXTURE_FORMATS = love.graphics.getTextureFormats({
-	canvas = true,
-	readable = true,
-})
+local COMPUTE_READABLE_TEXTURE_FORMATS = love.graphics
+		and love.graphics.getTextureFormats({
+			canvas = true,
+			readable = true,
+		})
+	or {}
 
-local CANVAS_TEXTURE_FORMATS = love.graphics.getTextureFormats({
-	canvas = true,
-})
+local CANVAS_TEXTURE_FORMATS = love.graphics
+		and love.graphics.getTextureFormats({
+			canvas = true,
+		})
+	or {}
 
 --- @param format love.PixelFormat[]
 --- @param depth? love.PixelFormat
