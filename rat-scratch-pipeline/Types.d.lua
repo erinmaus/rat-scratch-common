@@ -76,3 +76,39 @@ local PipelineRuntimeConfigProperty = {}
 local PipelineRuntimeConfigSetting = {}
 
 --- @alias RatScratch.Pipeline.PipelineRuntimeConfigSettingPreset table<string, table<string, table<string, (number | integer | boolean)[]>>>
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinition
+--- @field public properties RatScratch.Pipeline.LightModelPropertiesDefinitionProperty[]
+--- @field public gbuffer? RatScratch.Pipeline.LightModelPropertiesDefinitionGBuffer
+local LightModelPropertiesDefinition = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionProperty
+--- @field public property string
+--- @field public format? string
+--- @field public unpackedFormat? string
+--- @field public packedFormat? string
+--- @field public transform? RatScratch.Pipeline.LightModelPropertiesDefinitionTransform
+--- @field public value number | number[]
+local LightModelPropertiesDefinitionProperty = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionTransform
+--- @field public to string
+--- @field public from string
+local LightModelPropertiesDefinitionTransform = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionGBuffer
+--- @field public depth? RatScratch.Pipeline.LightModelPropertiesDefinitionGBufferDepth
+--- @field public color RatScratch.Pipeline.LightModelPropertiesDefinitionAttachment[]
+local LightModelPropertiesDefinitionGBuffer = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionGBufferDepth
+--- @field public format love.PixelFormat
+local LightModelPropertiesDefinitionGBufferDepth = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionAttachment
+--- @field public name string
+--- @field public format RatScratch.Graphics.PixelFormat.Format
+--- @field public channels RatScratch.Pipeline.LightModelPropertiesDefinitionChannel[]
+local LightModelPropertiesDefinitionAttachment = {}
+
+--- @alias RatScratch.Pipeline.LightModelPropertiesDefinitionChannel (string | integer)[]
