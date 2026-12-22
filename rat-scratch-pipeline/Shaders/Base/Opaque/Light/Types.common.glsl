@@ -13,3 +13,8 @@ void ratClearLightResult(out RatScratchPipelineLightResult result)
 {
 	result.color = vec3(0.0);
 }
+
+struct RatScratchPipelineResolvedFragment
+{
+	vec4 color;
+};

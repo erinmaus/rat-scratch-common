@@ -151,6 +151,17 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 ---   source: string?,
 --- }
 
+--- @alias RatScratch.Pipeline.MaterialPipeline.LightMaterialShaderVariables {
+---   name: string,
+---   properties: table<string, boolean>,
+---   defaults: table<string, number | number[]>,
+---   path: { properties: string, evaluate: string },
+---   ancestors: {
+---     apply: RatScratch.Pipeline.MaterialPipeline.AncestorEntryShaderVariables[],
+---     resolve: RatScratch.Pipeline.MaterialPipeline.AncestorEntryShaderVariables[],
+---   },
+--- }
+
 --- @alias RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariablesField {
 ---   name: string,
 ---   type: string,
@@ -182,9 +193,8 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- }
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.LightShaderVariables {
----   material: RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariablesEntry,
+---   material: RatScratch.Pipeline.MaterialPipeline.LightMaterialShaderVariables,
 ---   typesPath: string,
----   materials: { name: string, path: { properties: string, evaluate: string } }[],
 ---   attachments: RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[],
 ---   outputFormat: string,
 --- }
@@ -1195,6 +1205,26 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.MaterialPipeline.AncestorEntryShaderVariables[]
+function MaterialPipeline:_generateLightAncestors(material)
+	return self:_generateAncestors(
+		material,
+		PipelineMaterialShaderSource.getLightShaderSource
+	)
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.MaterialPipeline.AncestorEntryShaderVariables[]
+function MaterialPipeline:_generateLightResolveAncestors(material)
+	return self:_generateAncestors(
+		material,
+		PipelineMaterialShaderSource.getResolveShaderSource
+	)
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return RatScratch.Pipeline.MaterialPipeline.ShadeShaderVariables
 function MaterialPipeline:_generateShadeShaderVariables(material)
 	local lightModel = self.lightModelByMaterial[material]
@@ -1236,21 +1266,31 @@ end
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param lightModel RatScratch.Pipeline.LightModel
---- @return { name: string, path: { properties: string, evaluate: string } }[]
-function MaterialPipeline:_generateLightShaderMaterials(material, lightModel)
+--- @return RatScratch.Pipeline.MaterialPipeline.LightMaterialShaderVariables
+function MaterialPipeline:_generateLightMaterialShaderVariables(
+	material,
+	lightModel
+)
+	local materialVariables =
+		self:_generateMaterialLightModelShaderVariables(material)
+
 	return {
-		{
-			name = material:getName(),
-			path = {
-				properties = MaterialPipeline._getShadePropertiesIncludePath(
-					lightModel:getName(),
-					material:getName()
-				),
-				evaluate = MaterialPipeline._getMaterialLightModelIncludePath(
-					material:getName(),
-					lightModel:getName()
-				),
-			},
+		name = material:getName(),
+		properties = materialVariables.properties,
+		defaults = materialVariables.defaults,
+		path = {
+			properties = MaterialPipeline._getShadePropertiesIncludePath(
+				lightModel:getName(),
+				material:getName()
+			),
+			evaluate = MaterialPipeline._getMaterialLightModelIncludePath(
+				material:getName(),
+				lightModel:getName()
+			),
+		},
+		ancestors = {
+			apply = self:_generateLightAncestors(material),
+			resolve = self:_generateLightResolveAncestors(material),
 		},
 	}
 end
@@ -1260,12 +1300,23 @@ end
 --- @param lightModel RatScratch.Pipeline.LightModel
 --- @return RatScratch.Pipeline.MaterialPipeline.LightShaderVariables
 function MaterialPipeline:_generateLightShaderVariables(material, lightModel)
+	local instanceIndex = self:getLightModelInstanceIndex(material, lightModel)
+
+	assert(
+		instanceIndex,
+		"material %s has no light model instance for light model %s",
+		material:getName(),
+		lightModel:getName()
+	)
+
 	return {
-		material = self:_generateMaterialLightModelShaderVariables(material),
+		material = self:_generateLightMaterialShaderVariables(
+			material,
+			lightModel
+		),
 		typesPath = MaterialPipeline._getShadeTypesIncludePath(
 			lightModel:getName()
 		),
-		materials = self:_generateLightShaderMaterials(material, lightModel),
 		attachments = self:_generateGBufferAttachmentShaderVariables(),
 		outputFormat = self:getPipelineConfig()
 			:getLightModelProperties()
@@ -1694,10 +1745,6 @@ function MaterialPipeline:_rebuildMaterialTemplateShadersPass(
 		),
 		["generated:/Pipeline/Light/ApplyLights.common.glsl"] = self:_rebuildMaterialTemplateShader(
 			"@Pipeline/Base/Light/ApplyLights.template.glsl",
-			config
-		),
-		["generated:/Pipeline/Light/Lights.common.glsl"] = self:_rebuildMaterialTemplateShader(
-			"@Pipeline/Base/Light/Lights.template.glsl",
 			config
 		),
 	}

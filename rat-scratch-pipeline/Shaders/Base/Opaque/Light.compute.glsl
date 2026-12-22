@@ -44,6 +44,7 @@ uniform sampler2DArray rat_DepthTexture;
 #include "./Light/Material.template.glsl"
 #include "./Light/Types.common.glsl"
 #include "./Light/DefaultApplyLights.common.glsl"
+#include "./Light/DefaultResolve.common.glsl"
 
 void computemain()
 {
@@ -61,14 +62,8 @@ void computemain()
 	uint pixelIndex = rat_LightModelPixelIndices[entryBase + entryIndex];
 	ivec3 pixel = ivec3(indexToCoordinate(pixelIndex, uvec3(rat_ScreenSize.x, rat_ScreenSize.y, rat_CameraCount)));
 
-	uvec2 builtin = imageLoad(rat_GBufferBuiltin, pixel).xy;
-	uint materialInstanceIndex = builtin.r;
-	uint materialDefinitionIndex = rat_MaterialInstances[materialInstanceIndex].materialDefinitionIndex;
-
 	RatScratchPipelineMaterialProperties properties;
-	ratLightImplLoadMaterialProperties(materialDefinitionIndex, pixel, properties);
-
-	if (properties.albedo.a == 0.0)
+	if (!ratLightImplLoadMaterialProperties(pixelIndex, properties))
 	{
 		return;
 	}
