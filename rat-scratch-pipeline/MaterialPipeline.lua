@@ -113,6 +113,7 @@ function MaterialPipeline:attach()
 	self.lightModels = {}
 	self.lightModelsByName = {}
 	self.lightModelsToIndex = {}
+	self.reservedComponents = {}
 
 	local lightModelSource = love.filesystem.read(
 		("%s/Config/Default/PBRLightModel.json"):format(
@@ -366,6 +367,46 @@ function MaterialPipeline:_registerLightModelInstanceEntryPair(
 		lightModelInstance
 
 	self.materialIndexesDirty = true
+end
+
+--- @param key integer | string | RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return integer
+function MaterialPipeline:getMaterialReservedComponents(key)
+	local material = self.materialsByIndex[key]
+		or self.materialsByName[key]
+		or key
+	assert(
+		Object.isDerived(PipelineMaterial, Object.getType(material)),
+		"material could not be found by key '%s'",
+		Object.getType(material) and material:getDebugInfo().shortName or key
+	)
+
+	local reserved = self.reservedComponents[material]
+	if not reserved then
+		reserved = self:_calculateMaterialReservedComponents(material)
+		self.reservedComponents[material] = reserved
+	end
+
+	return reserved
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return integer
+function MaterialPipeline:_calculateMaterialReservedComponents(material)
+	local lightModelProperties = self:getPipelineConfig()
+		:getLightModelProperties()
+
+	local components = 0
+	for i = 1, material:getPropertyCount() do
+		local property = material:getProperty(i)
+		if lightModelProperties:getPropertyRoute(property) == "overflow" then
+			components = components
+				+ lightModelProperties:getOverflowComponentCount(property)
+		end
+	end
+
+	return components
 end
 
 --- @private
@@ -1134,6 +1175,8 @@ function MaterialPipeline:_rebuildMaterials()
 	Table.clear(self.materialToIndex)
 	for i, material in ipairs(self.materialsByIndex) do
 		self.materialToIndex[material] = i
+		self.reservedComponents[material] =
+			self:_calculateMaterialReservedComponents(material)
 	end
 
 	for _, materialInstance in ipairs(self.materialInstancesByIndex) do

@@ -42,6 +42,7 @@ return {
 	OITForwardRendererPass = require(
 		"rat-scratch-pipeline.OITForwardRendererPass"
 	),
+	OpaqueBinResult = require("rat-scratch-pipeline.OpaqueBinResult"),
 	PerspectiveFOVCameraProjection = require(
 		"rat-scratch-pipeline.PerspectiveFOVCameraProjection"
 	),
