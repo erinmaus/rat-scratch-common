@@ -14,6 +14,7 @@ local ResourceEvent = require("rat-scratch-resource").ResourceEvent
 local Resource = require("rat-scratch-resource").Resource
 local LightModel = require("rat-scratch-pipeline.LightModel")
 local LightModelInstance = require("rat-scratch-pipeline.LightModelInstance")
+local Pack = require("rat-scratch-graphics").Pack
 local PipelineMaterial =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterial")
 local PipelineMaterialInstance =
@@ -22,6 +23,8 @@ local PipelineMaterialInstanceEvent =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialInstanceEvent")
 local RatScratchModule = require("lib.rat-scratch-module")
 local json = require("lib.json")
+local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
+local PixelFormat = require("rat-scratch-graphics").PixelFormat
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShaderPass
 --- | "deferred"
@@ -38,6 +41,57 @@ local json = require("lib.json")
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShaderType
 --- | "draw"
 --- | "light"
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialPropertyShaderVariableChannel {
+---   attachment: string,
+---   component: integer,
+---   propertyComponent: integer,
+---   propertyRow: integer,
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialPropertyShaderVariable {
+---   name: string,
+---   type: string,
+---   packedType: string,
+---   matrix: boolean,
+---   transformTo?: string,
+---   transformFrom?: string,
+---   unpackedComponents: integer,
+---   packedComponents: integer,
+---   packedHeight: integer,
+---   packedScalarType: string,
+---   storeTransform?: string,
+---   loadTransform?: string,
+---   packedGroupType?: string,
+---   packedGroupComponents?: integer,
+---   scalar?: boolean,
+---   channels?: RatScratch.Pipeline.MaterialPipeline.MaterialPropertyShaderVariableChannel[],
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialPropertiesShaderVariables {
+---   reservedComponents: integer,
+---   packed: { name: string, type: string, transformTo: string }[],
+---   stores: {
+---     name: string,
+---     scalarType: string,
+---     componentCount: integer,
+---     channels: table<integer, { value: string, component: integer, row: integer }>,
+---   }[],
+---   loads: RatScratch.Pipeline.MaterialPipeline.MaterialPropertyShaderVariable[],
+---   overflow: RatScratch.Pipeline.MaterialPipeline.MaterialPropertyShaderVariable[],
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialShaderVariables {
+---   materials: {
+---     name: string,
+---     parent: string,
+---     source: { vertex?: string, fragment?: string },
+---   }[],
+---   lightModels: {
+---     name: string,
+---     fields: { name: string, type: string, scalarType: string, scalar: boolean, values: number[] }[],
+---   }[],
+--- }
 
 --- @class RatScratch.Pipeline.MaterialPipeline : RatScratch.Pipeline.impl.Pipeline
 --- @field private shaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, table<RatScratch.Pipeline.MaterialPipeline.ShaderTechnique, table<RatScratch.Pipeline.MaterialPipeline.ShaderType, RatScratch.Resource.Resource<love.Shader>>>>>
@@ -400,7 +454,7 @@ function MaterialPipeline:_calculateMaterialReservedComponents(material)
 	local components = 0
 	for i = 1, material:getPropertyCount() do
 		local property = material:getProperty(i)
-		if lightModelProperties:getPropertyRoute(property) == "overflow" then
+		if lightModelProperties:getPropertyStorage(property) == "overflow" then
 			components = components
 				+ lightModelProperties:getOverflowComponentCount(property)
 		end
@@ -424,6 +478,257 @@ function MaterialPipeline:_registerMaterialLightModelPair(material, lightModel)
 		lightModels[lightModel] = true
 		self.virtualShadersDirty = true
 	end
+end
+
+--- @private
+--- @param lightModel RatScratch.Pipeline.LightModel
+--- @return table
+function MaterialPipeline:_getLightModelPropertiesData(lightModel)
+	local lightModelProperties = self:getPipelineConfig()
+		:getLightModelProperties()
+	local fields = {}
+
+	for propertyIndex = 1, lightModelProperties:getPropertyCount() do
+		local propertyName = lightModelProperties:getPropertyName(propertyIndex)
+		local unpackedFormat =
+			lightModelProperties:getPropertyUnpackedFormat(propertyName)
+		local componentCount =
+			BufferFormat.getFormatComponentCount(unpackedFormat)
+
+		local values = {}
+		for componentIndex = 1, componentCount do
+			values[componentIndex] = lightModelProperties:getPropertyValueComponent(
+				propertyName,
+				componentIndex
+			) or 0
+		end
+
+		table.insert(fields, {
+			name = propertyName,
+			type = BufferFormat.getFormatShaderType(unpackedFormat),
+			scalarType = BufferFormat.getFormatShaderType(
+				BufferFormat.getFormatScalar(unpackedFormat)
+			),
+			scalar = componentCount == 1,
+			values = values,
+		})
+	end
+
+	return {
+		name = lightModel:getName(),
+		fields = fields,
+	}
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param materialIndex integer
+--- @return table
+function MaterialPipeline:_generateMaterialPropertiesShaderVariables(material, materialIndex)
+	local lightModelProperties = self:getPipelineConfig()
+		:getLightModelProperties()
+
+	local materialProperties = {}
+	for propertyIndex = 1, material:getPropertyCount() do
+		materialProperties[material:getProperty(propertyIndex)] = true
+	end
+
+	local packed = {}
+	local stores = {}
+	for attachmentIndex = 1, lightModelProperties:getAttachmentCount() do
+		local attachmentName =
+			lightModelProperties:getAttachmentName(attachmentIndex)
+		local attachmentFormat =
+			lightModelProperties:getAttachmentFormat(attachmentIndex)
+		local componentCount =
+			PixelFormat.getFormatComponentCount(attachmentFormat)
+		local channels = {}
+		local materialChannelCount = 0
+
+		for channelIndex = 1, lightModelProperties:getAttachmentChannelCount(attachmentIndex) do
+			local propertyName =
+				lightModelProperties:getAttachmentChannelProperty(
+					attachmentIndex,
+					channelIndex
+				)
+
+			if
+				not propertyName:match("^builtin::")
+				and materialProperties[propertyName]
+			then
+				local transform =
+					lightModelProperties:getPropertyTransformTo(propertyName)
+
+				channels[lightModelProperties:getAttachmentChannelComponent(
+					attachmentIndex,
+					channelIndex
+				)] =
+					{
+						value = transform and (propertyName .. "Packed")
+							or ("fragmentOutput." .. propertyName),
+						component = lightModelProperties:getAttachmentChannelPropertyComponent(
+							attachmentIndex,
+							channelIndex
+						),
+						row = lightModelProperties:getAttachmentChannelPropertyRow(
+							attachmentIndex,
+							channelIndex
+						),
+					}
+
+				materialChannelCount = materialChannelCount + 1
+			end
+		end
+
+		if materialChannelCount > 0 then
+			table.insert(stores, {
+				name = attachmentName,
+				scalarType = PixelFormat.getFormatScalarType(attachmentFormat),
+				componentCount = componentCount,
+				channels = channels,
+			})
+		end
+	end
+
+	for propertyIndex = 1, lightModelProperties:getPropertyCount() do
+		local propertyName = lightModelProperties:getPropertyName(propertyIndex)
+
+		if
+			materialProperties[propertyName]
+			and lightModelProperties:getPropertyStorage(propertyName)
+				== "gbuffer"
+		then
+			local transform =
+				lightModelProperties:getPropertyTransformTo(propertyName)
+
+			if transform then
+				table.insert(packed, {
+					name = propertyName,
+					type = BufferFormat.getFormatShaderType(
+						lightModelProperties:getPropertyPackedFormat(
+							propertyName
+						)
+					),
+					transformTo = transform,
+				})
+			end
+		end
+	end
+
+	local loads = {}
+	local overflow = {}
+	for propertyIndex = 1, lightModelProperties:getPropertyCount() do
+		local propertyName = lightModelProperties:getPropertyName(propertyIndex)
+
+		if materialProperties[propertyName] then
+			local unpackedFormat =
+				lightModelProperties:getPropertyUnpackedFormat(propertyName)
+			local packedFormat =
+				lightModelProperties:getPropertyPackedFormat(propertyName)
+			local unpackedComponentCount =
+				BufferFormat.getFormatComponentCount(unpackedFormat)
+			local packedComponentCount =
+				lightModelProperties:getOverflowComponentCount(propertyName)
+			local packedWidth, packedHeight =
+				BufferFormat.getFormatDimensions(packedFormat)
+
+			local property = {
+				name = propertyName,
+				type = BufferFormat.getFormatShaderType(unpackedFormat),
+				packedType = BufferFormat.getFormatShaderType(packedFormat),
+				matrix = BufferFormat.isFormatMatrix(unpackedFormat),
+				transformTo = lightModelProperties:getPropertyTransformTo(
+					propertyName
+				),
+				transformFrom = lightModelProperties:getPropertyTransformFrom(
+					propertyName
+				),
+				unpackedComponents = unpackedComponentCount,
+				packedComponents = packedComponentCount,
+				packedHeight = packedHeight,
+				packedScalarType = BufferFormat.getFormatScalar(packedFormat),
+			}
+
+			if
+				lightModelProperties:getPropertyStorage(propertyName)
+				== "overflow"
+			then
+				property.storeTransform = property.transformTo
+					or BufferFormat.getFormatMarshalTransform(
+						unpackedFormat,
+						packedFormat
+					)
+				property.loadTransform = property.transformFrom
+					or BufferFormat.getFormatMarshalTransform(
+						packedFormat,
+						unpackedFormat
+					)
+				property.packedGroupType = property.transformTo
+						and BufferFormat.getFormatShaderType(
+							Pack.getOutputFormat(property.transformTo)
+						)
+					or property.packedType
+				property.packedGroupComponents = property.transformTo
+						and Pack.getOutputComponentCount(property.transformTo)
+					or packedWidth * packedHeight
+
+				table.insert(overflow, property)
+			else
+				local channels = {}
+				for attachmentIndex = 1, lightModelProperties:getAttachmentCount() do
+					for channelIndex = 1, lightModelProperties:getAttachmentChannelCount(
+						attachmentIndex
+					) do
+						if
+							lightModelProperties:getAttachmentChannelProperty(
+								attachmentIndex,
+								channelIndex
+							) == propertyName
+						then
+							table.insert(channels, {
+								attachment = lightModelProperties:getAttachmentName(
+									attachmentIndex
+								),
+								component = lightModelProperties:getAttachmentChannelComponent(
+									attachmentIndex,
+									channelIndex
+								),
+								propertyComponent = lightModelProperties:getAttachmentChannelPropertyComponent(
+									attachmentIndex,
+									channelIndex
+								),
+								propertyRow = lightModelProperties:getAttachmentChannelPropertyRow(
+									attachmentIndex,
+									channelIndex
+								),
+							})
+						end
+					end
+				end
+
+				table.sort(channels, function(a, b)
+					if a.propertyComponent ~= b.propertyComponent then
+						return a.propertyComponent < b.propertyComponent
+					end
+
+					return a.propertyRow < b.propertyRow
+				end)
+
+				property.scalar = unpackedComponentCount == 1
+				property.channels = channels
+
+				table.insert(loads, property)
+			end
+		end
+	end
+
+	return {
+		reservedComponents = self:getMaterialReservedComponents(materialIndex),
+		packed = packed,
+		stores = stores,
+		loads = loads,
+		overflow = overflow,
+	}
 end
 
 --- @param material string | RatScratch.Pipeline.Graphics3D.PipelineMaterial
@@ -569,7 +874,8 @@ function MaterialPipeline:_isAParentOfB(a, b)
 end
 
 --- @private
-function MaterialPipeline:_getMaterialVariables()
+--- @return RatScratch.Pipeline.MaterialPipeline.MaterialShaderVariables
+function MaterialPipeline:_generateMaterialsShaderVariables()
 	local materials = {}
 
 	--- @type RatScratch.Pipeline.Graphics3D.PipelineMaterial[]
@@ -593,6 +899,7 @@ function MaterialPipeline:_getMaterialVariables()
 
 	for _, material in ipairs(sortedMaterials) do
 		local shader = material:getShader()
+
 		local materialInfo = {
 			name = material:getName(),
 			parent = material:getParentName() or "None",
@@ -604,17 +911,19 @@ function MaterialPipeline:_getMaterialVariables()
 				fragment = shader:hasFragmentShader()
 						and shader:getFragmentShaderSource()
 					or nil,
-
-				light = shader:hasLightShader()
-						and shader:getLightShaderSource()
-					or nil,
 			},
 		}
 
 		table.insert(materials, materialInfo)
 	end
 
-	return { materials = materials }
+	local lightModels = {}
+	for i = 1, self:getLightModelCount() do
+		lightModels[i] =
+			self:_getLightModelPropertiesData(self:getLightModelByIndex(i))
+	end
+
+	return { materials = materials, lightModels = lightModels }
 end
 
 --- @private
@@ -1101,7 +1410,7 @@ function MaterialPipeline:_buildVirtualShaders()
 		return false
 	end
 
-	local variables = self:_getMaterialVariables()
+	local variables = self:_generateMaterialsShaderVariables()
 	local baseConfig = self:_getShaderPreprocessorBaseConfig()
 
 	local deferredShaders = self:_rebuildMaterialTemplateShadersPass(
@@ -1133,6 +1442,16 @@ function MaterialPipeline:_buildVirtualShaders()
 	then
 		return false
 	end
+
+	deferredShaders["generated:/Pipeline/MaterialProperties/MaterialProperties.common.glsl"] =
+		self:_rebuildMaterialTemplateShader(
+			"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
+			self:_getMaterialTemplateShaderConfig(
+				baseConfig,
+				variables,
+				schemaVirtualPaths
+			)
+		)
 
 	self.virtualShaders = {
 		deferred = deferredShaders,

@@ -4,6 +4,8 @@ local Common = require("rat-scratch-math").Common
 local IndirectDispatch = require("rat-scratch-pipeline.IndirectDispatch")
 
 --- @class RatScratch.Pipeline.OpaqueBinResult : RatScratch.Common.BaseObject
+--- @field private gBuffer RatScratch.Pipeline.RenderBuffer?
+--- @field private gBufferMaterialBuiltinPointer RatScratch.Pipeline.RenderBuffer.CanvasPointer?
 --- @field private materialPixelCountsBuffer love.GraphicsBuffer
 --- @field private lightModelInstancePixelCountsBuffer love.GraphicsBuffer
 --- @field private materialIndirectDispatchBuffer love.GraphicsBuffer
@@ -194,6 +196,30 @@ end
 --- @return integer
 function OpaqueBinResult:getLightModelInstanceCount()
 	return self.lightModelInstanceCount
+end
+
+--- @param renderBuffer RatScratch.Pipeline.RenderBuffer
+function OpaqueBinResult:setGBuffer(renderBuffer)
+	assert(renderBuffer ~= nil, "g-buffer render buffer is required")
+
+	self.gBuffer = renderBuffer
+end
+
+--- @return RatScratch.Pipeline.RenderBuffer?
+function OpaqueBinResult:getGBuffer()
+	return self.gBuffer
+end
+
+--- @param pointer RatScratch.Pipeline.RenderBuffer.CanvasPointer
+function OpaqueBinResult:setGBufferMaterialBuiltinPointer(pointer)
+	assert(pointer ~= nil, "g-buffer material builtin pointer is required")
+
+	self.gBufferMaterialBuiltinPointer = pointer
+end
+
+--- @return RatScratch.Pipeline.RenderBuffer.CanvasPointer?
+function OpaqueBinResult:getGBufferMaterialBuiltinPointer()
+	return self.gBufferMaterialBuiltinPointer
 end
 
 --- @return integer

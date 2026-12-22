@@ -16,6 +16,28 @@ local PropertySchemaEvent =
 local ShaderFragmentResourceType =
 	require("rat-scratch-pipeline.ShaderFragmentResourceType")
 
+--- @alias RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariableField {
+---   name: string,
+---   type: string,
+---   componentOffset: number,
+---   componentCount: integer,
+---   isFloat: boolean,
+---   isSigned: boolean,
+---   isMatrix: boolean,
+--- }
+
+--- @alias RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariable {
+---   name: string,
+---   id: integer,
+---   offset: integer,
+---   fields: RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariableField[],
+--- }
+
+--- @alias RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariables {
+---   category: string,
+---   schemas: RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariable[],
+--- }
+
 --- @class RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry : RatScratch.Common.BaseObject
 --- @field private category string
 --- @field private pipelines RatScratch.Pipeline.Pipelines
@@ -288,7 +310,7 @@ function PropertyBufferSchemaRegistry:mergeVirtualPaths(virtualPaths)
 end
 
 --- @private
---- @return table
+--- @return RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.SchemaShaderVariables
 function PropertyBufferSchemaRegistry:_generateSchemaShaderVariables()
 	local schemas = {}
 

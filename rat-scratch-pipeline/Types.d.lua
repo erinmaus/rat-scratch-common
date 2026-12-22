@@ -126,4 +126,4 @@ local LightModelPropertiesDefinitionGBufferDepth = {}
 --- @field public channels RatScratch.Pipeline.LightModelPropertiesDefinitionChannel[]
 local LightModelPropertiesDefinitionAttachment = {}
 
---- @alias RatScratch.Pipeline.LightModelPropertiesDefinitionChannel (string | integer)[]
+--- @alias RatScratch.Pipeline.LightModelPropertiesDefinitionChannel [string, integer?, integer?]
