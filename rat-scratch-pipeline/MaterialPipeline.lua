@@ -912,6 +912,7 @@ end
 function MaterialPipeline:_generateMaterialLightModelShaderVariables(material)
 	local lightModelProperties = self:getPipelineConfig()
 		:getLightModelProperties()
+
 	local materialProperties = self:_getMaterialProperties(material)
 
 	local defaults = {}

@@ -10,6 +10,7 @@ struct RatScratchPipelineMaterialProperties
 	<%- field.type -%> <%- field.name -%>;
 
 	<% end -%>
+	uint discardFragment;
 };
 
 void ratClearMaterialProperties(out RatScratchPipelineMaterialProperties properties)
@@ -32,6 +33,12 @@ void ratClearMaterialProperties(out RatScratchPipelineMaterialProperties propert
 
 	<% end -%>
 	<% end -%>
+	properties.discardFragment = 0u;
+}
+
+void ratDiscard(inout RatScratchPipelineMaterialProperties properties)
+{
+	properties.discardFragment = 1;
 }
 
 const uint RAT_SCRATCH_<%- Text.camelCaseToUpperSnakeCase(material.name) -%>_OVERFLOW_COMPONENTS = <%- material.properties.reservedComponents -%>u;
