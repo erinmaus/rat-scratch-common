@@ -10,6 +10,7 @@
 #include "@Generated/Pipeline/Material/Fragment.common.glsl"
 
 #include "@Pipeline/Base/Light/ApplyLights.frag.glsl"
+#include "@Pipeline/Base/Light/Types.common.glsl"
 
 #include "./OIT.frag.glsl"
 

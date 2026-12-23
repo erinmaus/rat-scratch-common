@@ -43,7 +43,7 @@ uniform sampler2DArray rat_DepthTexture;
 #include "./Light/Attachments.template.glsl"
 #include "./Light/Material.template.glsl"
 #include "./Light/Types.common.glsl"
-#include "./Light/ApplyLights.common.glsl"
+#include "./Light/DefaultApplyLights.common.glsl"
 
 void computemain()
 {
@@ -65,11 +65,10 @@ void computemain()
 	uint materialInstanceIndex = builtin.r;
 	uint materialDefinitionIndex = rat_MaterialInstances[materialInstanceIndex].materialDefinitionIndex;
 
-	RatScratchPipelineLightGeometry geometry;
-	geometry.materialDefinitionIndex = materialDefinitionIndex;
-	ratLightImplLoadMaterialProperties(materialDefinitionIndex, pixel, geometry.properties);
+	RatScratchPipelineMaterialProperties properties;
+	ratLightImplLoadMaterialProperties(materialDefinitionIndex, pixel, properties);
 
-	if (geometry.properties.albedo.a == 0.0)
+	if (properties.albedo.a == 0.0)
 	{
 		return;
 	}
@@ -79,12 +78,12 @@ void computemain()
 	vec2 screenPosition = ratWindowSpaceToScreenSpace(vec2(pixel.xy) + vec2(0.5), rat_ScreenSize);
 	float depth = texelFetch(rat_DepthTexture, ivec3(pixel.xy, pixel.z), 0).x;
 
+	RatScratchPipelineLightGeometry geometry;
 	geometry.surfaceWorldPosition = ratScreenPositionToWorldPosition(camera, vec3(screenPosition, depth));
 	geometry.viewDirection = normalize(ratGetCameraPosition(camera) - geometry.surfaceWorldPosition);
 
 	RatScratchPipelineLightResult result;
 	ratClearLightResult(result);
-	result.occlusion = geometry.properties.occlusion;
 
 	uvec3 lightCoordinate, lightDimensions;
 	ratApplyLightsImplGetLightDimensionsCoordinate(vec3(screenPosition, depth), lightCoordinate, lightDimensions);
@@ -109,24 +108,22 @@ void computemain()
 		{
 		case RAT_SCRATCH_LIGHT_TYPE_AMBIENT:
 			ratGetLight(light, ambientLight);
-			ratApplyLight(geometry, ambientLight, result);
+			ratApplyDefaultLight(geometry, properties, ambientLight, result);
 			break;
 		case RAT_SCRATCH_LIGHT_TYPE_DIRECTIONAL:
 			ratGetLight(light, directionalLight);
-			ratApplyLight(geometry, directionalLight, result);
+			ratApplyDefaultLight(geometry, properties, directionalLight, result);
 			break;
 		case RAT_SCRATCH_LIGHT_TYPE_POINT:
 			ratGetLight(light, pointLight);
-			ratApplyLight(geometry, pointLight, result);
+			ratApplyDefaultLight(geometry, properties, pointLight, result);
 			break;
 		case RAT_SCRATCH_LIGHT_TYPE_SPOT:
 			ratGetLight(light, spotLight);
-			ratApplyLight(geometry, spotLight, result);
+			ratApplyDefaultLight(geometry, properties, spotLight, result);
 			break;
 		}
 	}
 
-	vec3 color = geometry.properties.albedo.rgb * result.diffuse + result.specular + result.fluorescence +
-				 geometry.properties.emissive.rgb;
-	imageStore(rat_LightOutput, pixel, vec4(color, 1.0));
+	imageStore(rat_LightOutput, pixel, vec4(result.color, 1.0));
 }

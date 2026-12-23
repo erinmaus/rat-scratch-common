@@ -5,9 +5,10 @@ struct RatScratchPipelineLightModelInput
 	vec3 lightPosition;
 	uint lightType;
 	vec3 viewDirection;
+	vec3 radiance;
 };
 
 struct RatScratchPipelineLightModelOutput
 {
-	vec4 color;
+	vec3 color;
 };

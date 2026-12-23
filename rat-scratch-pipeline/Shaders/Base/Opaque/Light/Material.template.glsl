@@ -21,6 +21,6 @@ void ratLightImplEvaluateMaterial(uint materialDefinitionIndex,
 								  out RatScratchPipelineLightModelOutput result)
 {
 <% for _, material in ipairs(materials) do %>
-	ratEvaluateMaterial(lightModelInput, properties, result);
+	ratEvaluateLight(lightModelInput, properties, result);
 <% end %>
 }

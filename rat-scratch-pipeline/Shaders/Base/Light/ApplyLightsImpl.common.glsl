@@ -39,6 +39,10 @@ uint ratApplyLightsImplGetIndex(uvec3 coordinate, uvec3 dimensions, uint layer)
 	return coordinateToIndex(coordinate, dimensions) + offset;
 }
 
+#ifndef COMPUTE
+
+#include "@Pipeline/Base/Light/Types.common.glsl"
+
 float ratApplyLightsImplCalculateWeightGetMinDistance(vec3 position, vec3 boundsMin, vec3 boundsMax)
 {
 	vec3 center = (boundsMax - boundsMin) / vec3(2.0) + boundsMin;
@@ -127,3 +131,5 @@ void ratApplyLightsImplEnvironmentProbes(in RatScratchPipelineFragmentOutput fra
 
 	ratApplyIBL(fragmentOutput, radiance, irradiance, cameraPosition, result);
 }
+
+#endif

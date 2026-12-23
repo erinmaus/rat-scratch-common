@@ -113,8 +113,13 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 ---   }[],
 --- }
 
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariablesEntry {
+---   properties: table<string, boolean>,
+---   defaults: table<string, number | number[]>,
+--- }
+
 --- @alias RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariables {
----   material: { properties: table<string, boolean>, defaults: table<string, number | number[]> },
+---   material: RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariablesEntry,
 --- }
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables {
@@ -177,6 +182,7 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- }
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.LightShaderVariables {
+---   material: RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariablesEntry,
 ---   typesPath: string,
 ---   materials: { name: string, path: { properties: string, evaluate: string } }[],
 ---   attachments: RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[],
@@ -933,10 +939,28 @@ function MaterialPipeline:_generateMaterialLightModelShaderVariables(material)
 	end
 
 	return {
-		material = {
-			properties = materialProperties,
-			defaults = defaults,
+		properties = materialProperties,
+		defaults = defaults,
+	}
+end
+
+--- @private
+--- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Graphics.ShaderPreprocessOptions
+function MaterialPipeline:_generateMaterialLightModelShaderConfig(
+	baseConfig,
+	material
+)
+	return {
+		rootPath = baseConfig.rootPath,
+		rootPaths = baseConfig.rootPaths,
+		variables = {
+			material = self:_generateMaterialLightModelShaderVariables(
+				material
+			),
 		},
+		dependencies = true,
 	}
 end
 
@@ -1237,6 +1261,7 @@ end
 --- @return RatScratch.Pipeline.MaterialPipeline.LightShaderVariables
 function MaterialPipeline:_generateLightShaderVariables(material, lightModel)
 	return {
+		material = self:_generateMaterialLightModelShaderVariables(material),
 		typesPath = MaterialPipeline._getShadeTypesIncludePath(
 			lightModel:getName()
 		),
@@ -1261,14 +1286,10 @@ function MaterialPipeline:_rebuildMaterialLightModelShaders(baseConfig)
 			)] =
 				self:_rebuildMaterialTemplateShader(
 					lightModel:getTemplateSource("raster"),
-					{
-						rootPath = baseConfig.rootPath,
-						rootPaths = baseConfig.rootPaths,
-						variables = self:_generateMaterialLightModelShaderVariables(
-							material
-						),
-						dependencies = true,
-					}
+					self:_generateMaterialLightModelShaderConfig(
+						baseConfig,
+						material
+					)
 				)
 		end
 	end

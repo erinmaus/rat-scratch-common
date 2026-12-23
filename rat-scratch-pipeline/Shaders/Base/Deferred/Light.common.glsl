@@ -1,4 +1,5 @@
 #include "@Pipeline/Base/Light/ApplyLights.frag.glsl"
+#include "@Pipeline/Base/Light/Types.common.glsl"
 #include "@Pipeline/Common/Buffers/Fragment.common.glsl"
 #include "@Pipeline/Common/Camera.common.glsl"
 #include "@Pipeline/Common/Pack.common.glsl"

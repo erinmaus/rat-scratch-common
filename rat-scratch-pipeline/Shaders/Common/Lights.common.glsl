@@ -60,11 +60,3 @@ void ratGetLight(in RatScratchPipelineLight inputLight, out RatScratchPipelineSp
 	spotLight.cutoff = inputLight.attenuation.y;
 	spotLight.shadowTextureIndexCount = inputLight.shadowTextureIndexCount;
 }
-
-void ratClearLightResult(out RatScratchPipelineLightResult result)
-{
-	result.diffuse = vec3(0.0);
-	result.specular = vec3(0.0);
-	result.fluorescence = vec3(0.0);
-	result.occlusion = 0.0;
-}

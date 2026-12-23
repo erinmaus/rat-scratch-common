@@ -4,6 +4,7 @@
 #include "@Pipeline/Common/Buffers/Lights.common.glsl"
 #include "@Pipeline/Common/Index.common.glsl"
 #include "@Pipeline/Common/Lights.common.glsl"
+#include "@Pipeline/Base/Light/Types.common.glsl"
 #include "@Pipeline/Common/Camera.common.glsl"
 #include "@Pipeline/Common/PBR.common.glsl"
 

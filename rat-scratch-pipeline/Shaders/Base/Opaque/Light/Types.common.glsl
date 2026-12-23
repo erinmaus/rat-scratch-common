@@ -2,6 +2,14 @@ struct RatScratchPipelineLightGeometry
 {
 	vec3 surfaceWorldPosition;
 	vec3 viewDirection;
-	uint materialDefinitionIndex;
-	RatScratchPipelineMaterialProperties properties;
 };
+
+struct RatScratchPipelineLightResult
+{
+	vec3 color;
+};
+
+void ratClearLightResult(out RatScratchPipelineLightResult result)
+{
+	result.color = vec3(0.0);
+}

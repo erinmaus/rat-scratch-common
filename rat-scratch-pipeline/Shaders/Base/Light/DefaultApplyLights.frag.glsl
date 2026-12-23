@@ -3,6 +3,7 @@
 #include "@Pipeline/Common/PBR.common.glsl"
 #include "@Pipeline/Common/Types/Fragment.common.glsl"
 #include "@Pipeline/Common/Types/Lights.common.glsl"
+#include "@Pipeline/Base/Light/Types.common.glsl"
 #include "@Pipeline/Common/Textures/Shadow.common.glsl"
 
 void ratApplyDefaultFragmentLight(in RatScratchPipelineFragmentOutput fragmentOutput,
