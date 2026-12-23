@@ -25,6 +25,7 @@ return {
 	Light = require("rat-scratch-pipeline.Light"),
 	LightClusterResult = require("rat-scratch-pipeline.LightClusterResult"),
 	LightEvent = require("rat-scratch-pipeline.LightEvent"),
+	LightModel = require("rat-scratch-pipeline.LightModel"),
 	LightModelProperties = require("rat-scratch-pipeline.LightModelProperties"),
 	LightPipeline = require("rat-scratch-pipeline.LightPipeline"),
 	MaterialPipeline = require("rat-scratch-pipeline.MaterialPipeline"),

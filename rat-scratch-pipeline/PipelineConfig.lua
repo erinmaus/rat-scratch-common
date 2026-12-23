@@ -6,6 +6,8 @@ local IndexBufferInfo = require("rat-scratch-pipeline.IndexBufferInfo")
 local MeshletFormat = require("rat-scratch-pipeline.MeshletFormat")
 local RatScratchModule = require("lib.rat-scratch-module")
 local ShaderPreprocessor = require("rat-scratch-graphics").ShaderPreprocessor
+local LightModelProperties =
+	require("rat-scratch-pipeline.LightModelProperties")
 local VertexBufferInfo = require("rat-scratch-pipeline.VertexBufferInfo")
 local json = require("lib.json")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
@@ -36,15 +38,17 @@ local ShaderFragmentResourceType =
 --- @field private definition RatScratch.Pipeline.PipelineDefinition
 --- @field private virtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 --- @field private vertexAttributes RatScratch.Pipeline.PipelineConfig.VertexAttribute[]?
+--- @field private lightModelProperties RatScratch.Pipeline.LightModelProperties?
 local PipelineConfig = Object()
 
 --- @param definition RatScratch.Pipeline.PipelineDefinition
 function PipelineConfig:new(definition)
+	local moduleVersion = RatScratchModule.getSelfVersion(PATH) or "???"
 	assert(
 		RatScratchModule.isCompatible(PATH, definition.pipeline.version),
 		"pipeline config version %s might be incompatible with Rat Scratch Pipeline module version %s",
 		definition.pipeline.version,
-		RatScratchModule.getSelfVersion(PATH) or "???"
+		moduleVersion
 	)
 
 	self.vertexBuffers = {}
@@ -81,6 +85,11 @@ function PipelineConfig:new(definition)
 	self.indexFormat = IndexBufferInfo(definition.mesh.indexBuffer)
 	self.meshletFormat = MeshletFormat(definition.mesh.meshletFormat)
 
+	if definition.material then
+		self.lightModelProperties =
+			LightModelProperties.fromDefinition(definition.material)
+	end
+
 	self.virtualShaders = {
 		["generated:/Pipeline/Vertex/Vertex.vert.glsl"] = self:_loadBaseVertexShader(),
 	}
@@ -90,6 +99,11 @@ end
 
 function PipelineConfig:getMeshletFormat()
 	return self.meshletFormat
+end
+
+--- @return RatScratch.Pipeline.LightModelProperties
+function PipelineConfig:getLightModelProperties()
+	return self.lightModelProperties
 end
 
 --- @return integer
@@ -166,10 +180,16 @@ end
 
 --- @return RatScratch.Pipeline.PipelineDefinition
 function PipelineConfig:serialize()
-	return {
+	local result = {
 		pipeline = Table.deepClone(self.definition.pipeline),
 		mesh = Table.deepClone(self.definition.mesh),
 	}
+
+	if self.definition.material then
+		result.material = Table.deepClone(self.definition.material)
+	end
+
+	return result
 end
 
 --- @param virtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>

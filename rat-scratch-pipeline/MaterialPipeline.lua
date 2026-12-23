@@ -11,6 +11,7 @@ local ShaderFragmentResourceType =
 	require("rat-scratch-pipeline.ShaderFragmentResourceType")
 local ResourceEvent = require("rat-scratch-resource").ResourceEvent
 local Resource = require("rat-scratch-resource").Resource
+local LightModel = require("rat-scratch-pipeline.LightModel")
 local PipelineMaterial =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterial")
 local PipelineMaterialInstance =
@@ -47,8 +48,15 @@ local json = require("lib.json")
 --- @field private materialInstancesByIndex RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance[]
 --- @field private materialInstancesBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private propertySchemas RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry
+--- @field private lightModels RatScratch.Pipeline.LightModel[]
+--- @field private lightModelsByName table<string, RatScratch.Pipeline.LightModel>
+--- @field private lightModelsToIndex table<RatScratch.Pipeline.LightModel, integer>
+--- @field private defaultLightModelName string
+--- @field private reservedComponents table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
 --- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.MaterialPipeline
 local MaterialPipeline = Object(Pipeline)
+
+MaterialPipeline.DEFAULT_LIGHT_MODEL_NAME = "PBR"
 
 MaterialPipeline.MATERIAL_INSTANCES_FORMAT = {
 	{ location = 0, name = "materialDefinitionIndex", format = "uint32" },
@@ -61,6 +69,8 @@ MaterialPipeline.DEFAULT_MATERIAL_INSTANCES_COUNT = 1024
 --- @param pipelines RatScratch.Pipeline.Pipelines
 function MaterialPipeline:new(pipelines)
 	Pipeline.new(self, pipelines)
+
+	self.defaultLightModelName = MaterialPipeline.DEFAULT_LIGHT_MODEL_NAME
 
 	self.shaders = {}
 
@@ -84,6 +94,17 @@ end
 function MaterialPipeline:attach()
 	self.propertySchemas =
 		PropertyBufferSchemaRegistry("Material", self:getPipelines())
+
+	self.lightModels = {}
+	self.lightModelsByName = {}
+	self.lightModelsToIndex = {}
+
+	local lightModelSource = love.filesystem.read(
+		("%s/Config/Default/PBRLightModel.json"):format(
+			RatScratchModule.getSelfPath(PATH)
+		)
+	)
+	self:registerLightModel(json.decode(lightModelSource))
 
 	local defaultMaterialData = love.filesystem.read(
 		("%s/Config/Default/BasicMaterial.json"):format(
@@ -134,6 +155,21 @@ function MaterialPipeline:addMaterial(material)
 	self.materialToIndex[material] = #self.materialsByIndex
 	self.materialsByName[material:getName()] = material
 
+	local lightModelProperties = self:getPipelineConfig()
+		:getLightModelProperties()
+
+	for i = 1, material:getPropertyCount() do
+		local property = material:getProperty(i)
+		assert(
+			lightModelProperties:hasProperty(property),
+			"material %s declares unknown lighting property '%s'",
+			material:getName(),
+			property
+		)
+	end
+
+	local lightModel = self:getLightModel(self.defaultLightModelName)
+
 	local schema = self.propertySchemas:registerSchema(
 		self:_getMaterialSchemaDefinition(material)
 	)
@@ -172,6 +208,43 @@ end
 --- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial
 function MaterialPipeline:getMaterialByName(name)
 	return self.materialsByName[name]
+end
+
+--- @param definition RatScratch.Pipeline.LightModelDefinition
+function MaterialPipeline:registerLightModel(definition)
+	local lightModel = LightModel.fromDefinition(definition.model)
+
+	assert(
+		not self.lightModelsByName[lightModel:getName()],
+		"light model '%s' is registered more than once",
+		lightModel:getName()
+	)
+
+	table.insert(self.lightModels, lightModel)
+	self.lightModelsByName[lightModel:getName()] = lightModel
+	self.lightModelsToIndex[lightModel] = #self.lightModels
+end
+
+--- @return integer
+function MaterialPipeline:getLightModelCount()
+	return #self.lightModels
+end
+
+--- @param index integer
+--- @return RatScratch.Pipeline.LightModel
+function MaterialPipeline:getLightModelByIndex(index)
+	return self.lightModels[index]
+end
+
+--- @param name string?
+--- @return RatScratch.Pipeline.LightModel
+function MaterialPipeline:getLightModel(name)
+	name = name or self.defaultLightModelName
+	local lightModel = self.lightModelsByName[name]
+
+	assert(lightModel, "unknown light model '%s'", name)
+
+	return lightModel
 end
 
 --- @param material string | RatScratch.Pipeline.Graphics3D.PipelineMaterial
