@@ -30,7 +30,7 @@ function PipelineParser:new(pipelineConfig, parser)
 		RatScratchModule.getSelfVersion(PATH)
 	)
 
-	local otherPipelineConfig = PipelineConfig(pipeline.pipeline)
+	local otherPipelineConfig = PipelineConfig(pipeline)
 	assert(
 		not pipelineConfig or pipelineConfig:isMatch(otherPipelineConfig),
 		"pipeline config mismatch"

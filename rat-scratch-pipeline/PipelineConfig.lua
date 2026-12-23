@@ -13,23 +13,37 @@ local ResourceLoader = require("rat-scratch-resource.ResourceLoader")
 local ShaderFragmentResourceType =
 	require("rat-scratch-pipeline.ShaderFragmentResourceType")
 
+--- @class RatScratch.Pipeline.PipelineConfig.VertexAttribute
+--- @field public name string
+--- @field public field string
+--- @field public buffer string
+--- @field public type string
+--- @field public inputType string
+--- @field public inputScalar string
+--- @field public stride integer
+--- @field public unpack string
+--- @field public role string
+--- @field public count integer
+--- @field public offset integer
+
 --- @class RatScratch.Pipeline.PipelineConfig : RatScratch.Common.BaseObject
---- @overload fun(definition: RatScratch.Pipeline.PipelineDefinitionConfig): RatScratch.Pipeline.PipelineConfig
+--- @overload fun(definition: RatScratch.Pipeline.PipelineDefinition): RatScratch.Pipeline.PipelineConfig
 --- @field private vertexBuffers RatScratch.Pipeline.VertexBufferInfo[]
 --- @field private vertexBufferByRole table<RatScratch.Pipeline.PipelineDefinitionVertexBufferRole, RatScratch.Pipeline.VertexBufferInfo[]>
 --- @field private vertexBufferToRole table<RatScratch.Pipeline.VertexBufferInfo, RatScratch.Pipeline.PipelineDefinitionVertexBufferRole>
 --- @field private indexFormat RatScratch.Pipeline.IndexBufferInfo
 --- @field private meshletFormat RatScratch.Pipeline.MeshletFormat
---- @field private definition RatScratch.Pipeline.PipelineDefinitionConfig
+--- @field private definition RatScratch.Pipeline.PipelineDefinition
 --- @field private virtualShaders table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+--- @field private vertexAttributes RatScratch.Pipeline.PipelineConfig.VertexAttribute[]?
 local PipelineConfig = Object()
 
---- @param definition RatScratch.Pipeline.PipelineDefinitionConfig
+--- @param definition RatScratch.Pipeline.PipelineDefinition
 function PipelineConfig:new(definition)
 	assert(
-		RatScratchModule.isCompatible(PATH, definition.version),
+		RatScratchModule.isCompatible(PATH, definition.pipeline.version),
 		"pipeline config version %s might be incompatible with Rat Scratch Pipeline module version %s",
-		definition.version,
+		definition.pipeline.version,
 		RatScratchModule.getSelfVersion(PATH) or "???"
 	)
 
@@ -37,7 +51,7 @@ function PipelineConfig:new(definition)
 	self.vertexBufferByRole = {}
 	self.vertexBufferToRole = {}
 
-	for _, vertexBuffer in ipairs(definition.vertexBuffers) do
+	for _, vertexBuffer in ipairs(definition.mesh.vertexBuffers) do
 		for _, otherVertexBuffer in ipairs(self.vertexBuffers) do
 			for _, attribute in ipairs(vertexBuffer.format) do
 				assert(
@@ -64,8 +78,8 @@ function PipelineConfig:new(definition)
 		self.vertexBufferToRole[buffer] = vertexBuffer.role
 	end
 
-	self.indexFormat = IndexBufferInfo(definition.indexBuffer)
-	self.meshletFormat = MeshletFormat(definition.meshletFormat)
+	self.indexFormat = IndexBufferInfo(definition.mesh.indexBuffer)
+	self.meshletFormat = MeshletFormat(definition.mesh.meshletFormat)
 
 	self.virtualShaders = {
 		["generated:/Pipeline/Vertex/Vertex.vert.glsl"] = self:_loadBaseVertexShader(),
@@ -103,14 +117,59 @@ function PipelineConfig:getVertexFormatByRole(role, index)
 	return buffers and buffers[index]
 end
 
+--- @return RatScratch.Pipeline.PipelineConfig.VertexAttribute[]
+function PipelineConfig:_getVertexAttributes()
+	if not self.vertexAttributes then
+		self.vertexAttributes = {}
+
+		for _, vertexBufferInfo in ipairs(self.vertexBuffers) do
+			local vertexFormatInstance = vertexBufferInfo:getVertexFormat()
+			local vertexFormat = vertexFormatInstance:getFormat()
+			local inputFormatInstance = vertexBufferInfo:getInputFormat()
+			local inputFormat = inputFormatInstance:getFormat()
+
+			local role = self.vertexBufferToRole[vertexBufferInfo]
+			for i, attribute in ipairs(vertexFormat) do
+				local attributeInfo = {
+					name = inputFormat[i].name,
+					field = attribute.name,
+					buffer = vertexBufferInfo:getBufferName(),
+					type = vertexFormatInstance:getShaderType(attribute.name),
+					inputType = inputFormatInstance:getShaderType(
+						attribute.location
+					),
+					inputScalar = BufferFormat.getFormatShaderType(
+						inputFormatInstance:getScalarType(attribute.location)
+					),
+					stride = inputFormatInstance:getComponentCount(),
+					unpack = vertexBufferInfo:getUnpackTransform(
+						inputFormat[i].name
+					) or vertexFormatInstance:getShaderType(attribute.name),
+					role = role,
+				}
+
+				attributeInfo.count, attributeInfo.offset =
+					inputFormatInstance:getCountOffset(inputFormat[i].name)
+
+				table.insert(self.vertexAttributes, attributeInfo)
+			end
+		end
+	end
+
+	return self.vertexAttributes
+end
+
 --- @return RatScratch.Pipeline.IndexBufferInfo
 function PipelineConfig:getIndexFormat()
 	return self.indexFormat
 end
 
---- @return RatScratch.Pipeline.PipelineDefinitionConfig
+--- @return RatScratch.Pipeline.PipelineDefinition
 function PipelineConfig:serialize()
-	return { pipeline = Table.deepClone(self.definition) }
+	return {
+		pipeline = Table.deepClone(self.definition.pipeline),
+		mesh = Table.deepClone(self.definition.mesh),
+	}
 end
 
 --- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
@@ -121,7 +180,9 @@ end
 --- @param other RatScratch.Pipeline.PipelineConfig
 --- @return boolean
 function PipelineConfig:isMatch(other)
-	if self.definition.version ~= other.definition.version then
+	if
+		self.definition.pipeline.version ~= other.definition.pipeline.version
+	then
 		return false
 	end
 
@@ -206,81 +267,76 @@ end
 
 function PipelineConfig.loadDefault()
 	local path = RatScratchModule.getSelfPath(PATH)
-	local defaultConfigFilename = ("%s/Config/Default/Pipeline.json"):format(
-		path
-	)
-	local defaultConfigData = love.filesystem.read(defaultConfigFilename)
+	local meshFilename = ("%s/Config/Default/Mesh.json"):format(path)
+	local meshSource = love.filesystem.read(meshFilename)
 
 	assert(
-		defaultConfigData,
+		meshSource,
 		"could not load default pipeline config at path '%s'",
-		defaultConfigFilename
+		meshFilename
+	)
+
+	local materialFilename = ("%s/Config/Default/Material.json"):format(path)
+	local materialSource = love.filesystem.read(materialFilename)
+
+	assert(
+		materialSource,
+		"could not load default material config at path '%s'",
+		materialFilename
 	)
 
 	--- @type RatScratch.Pipeline.PipelineDefinition
-	local defaultConfigJson = json.decode(defaultConfigData)
+	local meshJson = json.decode(meshSource)
 
-	return PipelineConfig(defaultConfigJson.pipeline)
+	--- @type RatScratch.Pipeline.LightModelPropertiesDefinition
+	local materialJson = json.decode(materialSource)
+
+	return PipelineConfig({
+		pipeline = meshJson.pipeline,
+		mesh = meshJson.mesh,
+		shader = meshJson.shader,
+		material = materialJson,
+	})
 end
 
---- @private
---- @return RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
-function PipelineConfig:_loadBaseVertexShader()
-	local variables = {
-		vertex = {
-			attributes = {},
-		},
+--- @alias RatScratch.Pipeline.PipelineConfig.VertexShaderVariables { vertex: { attributes: RatScratch.Pipeline.PipelineConfig.VertexAttribute[] }, buffers: { name: string, scalar: string }[] }
 
-		buffers = {},
-	}
+--- @private
+--- @return RatScratch.Pipeline.PipelineConfig.VertexShaderVariables
+function PipelineConfig:_generateVertexShaderVariables()
+	local buffers = {}
 
 	for _, vertexBufferInfo in ipairs(self.vertexBuffers) do
-		local vertexFormatInstance = vertexBufferInfo:getVertexFormat()
-		local vertexFormat = vertexFormatInstance:getFormat()
 		local inputFormatInstance = vertexBufferInfo:getInputFormat()
 		local inputFormat = inputFormatInstance:getFormat()
 
-		table.insert(variables.buffers, {
+		table.insert(buffers, {
 			name = vertexBufferInfo:getBufferName(),
 			scalar = BufferFormat.getFormatShaderType(
 				inputFormatInstance:getScalarType(inputFormat[1].name)
 			),
 		})
-
-		local role = self.vertexBufferToRole[vertexBufferInfo]
-		for i, attribute in ipairs(vertexFormat) do
-			local attributeInfo = {
-				name = inputFormat[i].name,
-				field = attribute.name,
-				buffer = vertexBufferInfo:getBufferName(),
-				type = vertexFormatInstance:getShaderType(attribute.name),
-				scalar = BufferFormat.getFormatShaderType(
-					vertexFormatInstance:getScalarType(attribute.name)
-				),
-				inputType = inputFormatInstance:getShaderType(
-					attribute.location
-				),
-				inputScalar = BufferFormat.getFormatShaderType(
-					inputFormatInstance:getScalarType(attribute.location)
-				),
-				stride = inputFormatInstance:getComponentCount(),
-				unpack = vertexBufferInfo:getUnpackTransform(
-					inputFormat[i].name
-				) or vertexFormatInstance:getShaderType(attribute.name),
-				role = role,
-			}
-
-			attributeInfo.count, attributeInfo.offset =
-				inputFormatInstance:getCountOffset(inputFormat[i].name)
-
-			table.insert(variables.vertex.attributes, attributeInfo)
-		end
 	end
 
+	--- @type RatScratch.Pipeline.PipelineConfig.VertexShaderVariables
+	local variables = {
+		vertex = {
+			attributes = self:_getVertexAttributes(),
+		},
+
+		buffers = buffers,
+	}
+
+	return variables
+end
+
+--- @private
+--- @return RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
+function PipelineConfig:_loadBaseVertexShader()
 	return ResourceLoader.load(ShaderFragmentResourceType, {
 		filename = "@Pipeline/Base/Vertex/Vertex.template.glsl",
 		options = {
-			variables = variables,
+			variables = self:_generateVertexShaderVariables(),
 			rootPath = ("%s/Shaders"):format(
 				RatScratchModule.getSelfPath("rat-scratch-graphics")
 			),

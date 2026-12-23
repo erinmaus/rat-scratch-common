@@ -2,14 +2,20 @@
 
 --- @class RatScratch.Pipeline.PipelineDefinition
 --- @field public pipeline RatScratch.Pipeline.PipelineDefinitionConfig
+--- @field public mesh RatScratch.Pipeline.PipelineDefinitionMeshConfig
+--- @field public shader? RatScratch.Pipeline.PipelineMeshShaderDefinition
+--- @field public material? RatScratch.Pipeline.LightModelPropertiesDefinition
 local PipelineDefinition = {}
 
 --- @class RatScratch.Pipeline.PipelineDefinitionConfig
 --- @field public version string
+local PipelineDefinitionConfig = {}
+
+--- @class RatScratch.Pipeline.PipelineDefinitionMeshConfig
 --- @field public meshletFormat RatScratch.Pipeline.PipelineDefinitionMeshleftFormat
 --- @field public vertexBuffers RatScratch.Pipeline.PipelineDefinitionVertexBuffer[]
 --- @field public indexBuffer RatScratch.Pipeline.PipelineDefinitionIndexBuffer
-local PipelineDefinitionConfig = {}
+local PipelineDefinitionMeshConfig = {}
 
 --- @class RatScratch.Pipeline.PipelineDefinitionMeshleftFormat
 --- @field public triangleCount integer
