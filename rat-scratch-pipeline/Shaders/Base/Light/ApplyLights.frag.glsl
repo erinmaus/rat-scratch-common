@@ -10,7 +10,7 @@
 
 #include "@Generated/Pipeline/Config.common.glsl"
 #include "@Generated/PropertySchemas/Material.common.glsl"
-#include "@Generated/Pipeline/Light/ApplyLights.common.glsl"
+#include "@Generated/Pipeline/Path/Opaque/Light/ApplyLights.common.glsl"
 
 #include "@Pipeline/Common/Textures/Reflection.common.glsl"
 

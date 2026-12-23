@@ -142,7 +142,7 @@ function RenderPass:bind(shader)
 end
 
 function RenderPass:start()
-	love.graphics.push()
+	love.graphics.push("all")
 end
 
 function RenderPass:stop()

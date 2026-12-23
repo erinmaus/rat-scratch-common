@@ -1743,7 +1743,7 @@ function MaterialPipeline:_rebuildMaterialTemplateShadersPass(
 			"@Pipeline/Base/Material/Vertex.template.glsl",
 			config
 		),
-		["generated:/Pipeline/Light/ApplyLights.common.glsl"] = self:_rebuildMaterialTemplateShader(
+		["generated:/Pipeline/Path/Opaque/Light/ApplyLights.common.glsl"] = self:_rebuildMaterialTemplateShader(
 			"@Pipeline/Base/Light/ApplyLights.template.glsl",
 			config
 		),

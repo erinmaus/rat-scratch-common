@@ -46,6 +46,7 @@ return {
 	OpaqueLightRenderComputeStage = require(
 		"rat-scratch-pipeline.OpaqueLightRenderComputeStage"
 	),
+	OpaqueRenderPass = require("rat-scratch-pipeline.OpaqueRenderPass"),
 	OpaqueShadeRenderComputeStage = require(
 		"rat-scratch-pipeline.OpaqueShadeRenderComputeStage"
 	),
