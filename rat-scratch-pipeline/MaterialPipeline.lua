@@ -426,26 +426,45 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @param properties string[]
-function MaterialPipeline:_fillMaterialProperties(material, properties)
-	local propertyCount = material:getPropertyCount()
-
-	for index = 1, propertyCount do
-		properties[index] = material:getProperty(index)
+--- @return string[]
+function MaterialPipeline:_getOrderedMaterialProperties(material)
+	local properties = {}
+	local fields = self:_getMaterialProperties(material)
+	for propertyName in pairs(fields) do
+		table.insert(properties, propertyName)
 	end
 
-	Table.sort(properties, 1, propertyCount, Text.compare)
+	Table.sort(properties, 1, #properties, Text.compare)
+	return properties
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return table<string, boolean>
+function MaterialPipeline:_getMaterialProperties(material)
+	local properties = {}
+	local visited = {}
+	local currentMaterial = material
+
+	while currentMaterial and not visited[currentMaterial] do
+		visited[currentMaterial] = true
+
+		for index = 1, currentMaterial:getPropertyCount() do
+			properties[currentMaterial:getProperty(index)] = true
+		end
+
+		local parentName = currentMaterial:getParentName()
+		currentMaterial = parentName and self.materialsByName[parentName] or nil
+	end
+
+	return properties
 end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param lightModel RatScratch.Pipeline.LightModel
-function MaterialPipeline:_registerLightModelInstanceEntryPair(
-	material,
-	lightModel
-)
-	local properties = Table.new(material:getPropertyCount())
-	self:_fillMaterialProperties(material, properties)
+function MaterialPipeline:_registerLightModelInstanceEntryPair(material, lightModel)
+	local properties = self:_getOrderedMaterialProperties(material)
 
 	local lightModelInstance = LightModelInstance(
 		lightModel,
@@ -489,13 +508,18 @@ end
 function MaterialPipeline:_calculateMaterialReservedComponents(material)
 	local lightModelProperties = self:getPipelineConfig()
 		:getLightModelProperties()
+	local properties = self:_getMaterialProperties(material)
 
 	local components = 0
-	for i = 1, material:getPropertyCount() do
-		local property = material:getProperty(i)
-		if lightModelProperties:getPropertyStorage(property) == "overflow" then
+	for propertyIndex = 1, lightModelProperties:getPropertyCount() do
+		local propertyName = lightModelProperties:getPropertyName(propertyIndex)
+		if
+			properties[propertyName]
+			and lightModelProperties:getPropertyStorage(propertyName)
+				== "overflow"
+		then
 			components = components
-				+ lightModelProperties:getOverflowComponentCount(property)
+				+ lightModelProperties:getOverflowComponentCount(propertyName)
 		end
 	end
 
@@ -566,11 +590,7 @@ end
 function MaterialPipeline:_generateMaterialPropertiesShaderVariables(material, materialIndex)
 	local lightModelProperties = self:getPipelineConfig()
 		:getLightModelProperties()
-
-	local materialProperties = {}
-	for propertyIndex = 1, material:getPropertyCount() do
-		materialProperties[material:getProperty(propertyIndex)] = true
-	end
+	local materialProperties = self:_getMaterialProperties(material)
 
 	local packed = {}
 	local stores = {}
@@ -790,11 +810,7 @@ end
 function MaterialPipeline:_generateMaterialLightModelShaderVariables(material)
 	local lightModelProperties = self:getPipelineConfig()
 		:getLightModelProperties()
-
-	local materialProperties = {}
-	for propertyIndex = 1, material:getPropertyCount() do
-		materialProperties[material:getProperty(propertyIndex)] = true
-	end
+	local materialProperties = self:_getMaterialProperties(material)
 
 	local defaults = {}
 	for propertyIndex = 1, lightModelProperties:getPropertyCount() do
