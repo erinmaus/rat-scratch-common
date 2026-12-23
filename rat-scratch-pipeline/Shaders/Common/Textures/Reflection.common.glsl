@@ -12,6 +12,7 @@ vec4 ratSampleProbeImpl(sampler2DArray atlasTexture, uint layer, vec3 direction,
 	return textureLod(atlasTexture, vec3(textureCoordinate, layer + offset), level);
 }
 
+#ifndef COMPUTE
 vec4 ratSampleProbeImpl(sampler2DArray atlasTexture, uint layer, vec3 direction)
 {
 	uint offset;
@@ -19,6 +20,7 @@ vec4 ratSampleProbeImpl(sampler2DArray atlasTexture, uint layer, vec3 direction)
 	ratCalculateCubeMapFaceTextureCoordinate(direction, offset, textureCoordinate);
 	return texture(atlasTexture, vec3(textureCoordinate, layer + offset));
 }
+#endif
 
 const float RAT_SCRATCH_PIPELINE_PROBE_IMPL_MIP_OFFSET =
 	log2(float(max(RAT_SCRATCH_PIPELINE_CONFIG_REFLECTION_PROBE_SIZE_IN_PIXELS.x,
@@ -222,7 +224,16 @@ bool ratRaymarchReflectionIrradianceProbe(RatScratchPipelineReflectionProbe prob
 {
 	ratRaymarchProbeImpl(probe, position, direction);
 
+#ifdef COMPUTE
+
+	probeSample = ratSampleProbeImpl(rat_PipelineReflectionAtlasView, probe.atlasImageIndexCount.x, direction,
+									 float(RAT_SCRATCH_PIPELINE_PROBE_IMPL_MAX_MIP_LEVEL));
+
+#else
+
 	probeSample = ratSampleProbeImpl(rat_PipelineReflectionAtlasView, probe.atlasImageIndexCount.x, direction);
+
+#endif
 
 	return true;
 }
