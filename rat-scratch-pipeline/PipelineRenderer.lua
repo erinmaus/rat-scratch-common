@@ -86,28 +86,6 @@ function PipelineRenderer:new(pipelineRuntime)
 		pipelineRuntime:getDefaultQualityPreset()
 	)
 
-	local variables = {
-		scanBlockSize = OpaqueBinResult.SCAN_BLOCK_SIZE,
-	}
-
-	self.scanPixelsShader = pipelineRuntime:loadComputeShader(
-		"@Pipeline/Bin/ScanPixels.template.glsl",
-		pipelineRuntime:getDefaultQualityPreset(),
-		{ variables = variables }
-	)
-
-	self.scanBlocksShader = pipelineRuntime:loadComputeShader(
-		"@Pipeline/Bin/ScanBlocks.template.glsl",
-		pipelineRuntime:getDefaultQualityPreset(),
-		{ variables = variables }
-	)
-
-	self.applyOffsetsShader = pipelineRuntime:loadComputeShader(
-		"@Pipeline/Bin/ApplyOffsets.template.glsl",
-		pipelineRuntime:getDefaultQualityPreset(),
-		{ variables = variables }
-	)
-
 	self.resolveShader = pipelineRuntime:loadComputeShader(
 		"@Pipeline/Base/Visibility/Resolve.compute.glsl",
 		pipelineRuntime:getDefaultQualityPreset()
@@ -722,12 +700,7 @@ function PipelineRenderer:scan(qualityPreset, result, scanChain)
 		qualityPreset
 	)
 
-	if
-		not scanChain:getIsReady()
-		or not self.scanPixelsShader:getIsReady()
-		or not self.scanBlocksShader:getIsReady()
-		or not self.applyOffsetsShader:getIsReady()
-	then
+	if not scanChain:getIsReady() then
 		return false
 	end
 
@@ -746,7 +719,6 @@ function PipelineRenderer:scan(qualityPreset, result, scanChain)
 		result:getLightModelInstancePixelCountsBuffer(),
 		result:getLightModelInstanceCount()
 	)
-	self:_binOpaqueOverflowBases(qualityPreset, result)
 
 	return true
 end
@@ -809,6 +781,13 @@ function PipelineRenderer:scatter(qualityPreset, result)
 		shader:send(
 			"rat_LightModelPixelIndicesBuffer",
 			result:getLightModelInstancePixelIndicesBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_MaterialOverflowCounterBuffer") then
+		shader:send(
+			"rat_MaterialOverflowCounterBuffer",
+			result:getOverflowCounterBuffer()
 		)
 	end
 
@@ -952,109 +931,6 @@ function PipelineRenderer:prepareLightIndirect(qualityPreset, result)
 	)
 
 	return true
-end
-
---- @private
---- @param qualityPreset string
---- @param result RatScratch.Pipeline.OpaqueBinResult
-function PipelineRenderer:_binOpaqueOverflowBases(qualityPreset, result)
-	local width = result:getWidth()
-	local height = result:getHeight()
-	local cameraCount = result:getCameraCount()
-	local pixelCount = width * height * cameraCount
-	local blockCount = math.ceil(pixelCount / OpaqueBinResult.SCAN_BLOCK_SIZE)
-
-	local scanPixelsShader = self.scanPixelsShader:get()
-	self:_bindWorldUniforms(scanPixelsShader, qualityPreset)
-
-	local pointer = result:getGBufferMaterialBuiltinPointer()
-
-	if scanPixelsShader:hasUniform("rat_GBufferBuiltin") then
-		scanPixelsShader:send(
-			"rat_GBufferBuiltin",
-			pointer.renderBuffer:getCanvas(pointer.canvas)
-		)
-	end
-
-	if scanPixelsShader:hasUniform("rat_PrefixSumScratchBuffer") then
-		scanPixelsShader:send(
-			"rat_PrefixSumScratchBuffer",
-			result:getPrefixSumScratchBuffer()
-		)
-	end
-
-	if scanPixelsShader:hasUniform("rat_PrefixSumBlockSumsBuffer") then
-		scanPixelsShader:send(
-			"rat_PrefixSumBlockSumsBuffer",
-			result:getPrefixSumBlockSumsBuffer()
-		)
-	end
-
-	PipelineRenderer._sendScreenSize(scanPixelsShader, width, height)
-
-	if scanPixelsShader:hasUniform("rat_CameraCount") then
-		scanPixelsShader:send("rat_CameraCount", cameraCount)
-	end
-
-	love.graphics.dispatchThreadgroups(scanPixelsShader, blockCount, 1, 1)
-
-	local scanBlocksShader = self.scanBlocksShader:get()
-
-	if scanBlocksShader:hasUniform("rat_PrefixSumBlockSumsBuffer") then
-		scanBlocksShader:send(
-			"rat_PrefixSumBlockSumsBuffer",
-			result:getPrefixSumBlockSumsBuffer()
-		)
-	end
-
-	if scanBlocksShader:hasUniform("rat_BlockCount") then
-		scanBlocksShader:send("rat_BlockCount", blockCount)
-	end
-
-	love.graphics.dispatchThreadgroups(scanBlocksShader, 1, 1, 1)
-
-	local applyOffsetsShader = self.applyOffsetsShader:get()
-	self:_bindWorldUniforms(applyOffsetsShader, qualityPreset)
-
-	if applyOffsetsShader:hasUniform("rat_GBufferBuiltin") then
-		applyOffsetsShader:send(
-			"rat_GBufferBuiltin",
-			pointer.renderBuffer:getCanvas(pointer.canvas)
-		)
-	end
-
-	if applyOffsetsShader:hasUniform("rat_PrefixSumScratchBuffer") then
-		applyOffsetsShader:send(
-			"rat_PrefixSumScratchBuffer",
-			result:getPrefixSumScratchBuffer()
-		)
-	end
-
-	if applyOffsetsShader:hasUniform("rat_PrefixSumBlockSumsBuffer") then
-		applyOffsetsShader:send(
-			"rat_PrefixSumBlockSumsBuffer",
-			result:getPrefixSumBlockSumsBuffer()
-		)
-	end
-
-	PipelineRenderer._sendScreenSize(applyOffsetsShader, width, height)
-
-	if applyOffsetsShader:hasUniform("rat_CameraCount") then
-		applyOffsetsShader:send("rat_CameraCount", cameraCount)
-	end
-
-	if applyOffsetsShader:hasUniform("rat_PixelCount") then
-		applyOffsetsShader:send("rat_PixelCount", pixelCount)
-	end
-
-	if applyOffsetsShader:hasUniform("rat_MaterialOverflowCapacity") then
-		applyOffsetsShader:send(
-			"rat_MaterialOverflowCapacity",
-			result:getOverflowCapacity()
-		)
-	end
-
-	love.graphics.dispatchThreadgroups(applyOffsetsShader, blockCount, 1, 1)
 end
 
 --- @param shader love.Shader

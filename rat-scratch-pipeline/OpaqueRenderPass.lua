@@ -247,6 +247,7 @@ end
 function OpaqueRenderPass:_clearBuffers()
 	self.binResult:getMaterialPixelCountsBuffer():clear()
 	self.binResult:getLightModelInstancePixelCountsBuffer():clear()
+	self.binResult:getOverflowCounterBuffer():clear()
 
 	love.graphics.push("all")
 	do

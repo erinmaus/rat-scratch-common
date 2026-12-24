@@ -13,8 +13,7 @@ local IndirectDispatch = require("rat-scratch-pipeline.IndirectDispatch")
 --- @field private propertiesBuffer love.GraphicsBuffer?
 --- @field private pixelIndicesBuffer love.GraphicsBuffer?
 --- @field private lightModelInstancePixelIndicesBuffer love.GraphicsBuffer?
---- @field private prefixSumScratchBuffer love.GraphicsBuffer?
---- @field private prefixSumBlockSumsBuffer love.GraphicsBuffer?
+--- @field private overflowCounterBuffer love.GraphicsBuffer?
 --- @field private materialCount integer
 --- @field private maxReservedComponents integer
 --- @field private overflowCapacity integer
@@ -38,11 +37,9 @@ OpaqueBinResult.PIXEL_INDEX_FORMAT = {
 	{ location = 0, name = "index", format = "uint32" },
 }
 
-OpaqueBinResult.SCAN_BLOCK_SIZE = 256
-
---- @alias RatScratch.Pipeline.OpaqueBinResult.ScanShaderVariables {
----   scanBlockSize: integer,
---- }
+OpaqueBinResult.OVERFLOW_COUNTER_FORMAT = {
+	{ location = 0, name = "counter", format = "uint32" },
+}
 
 --- @alias RatScratch.Pipeline.OpaqueBinResult.ScanChainVariables {
 ---   chunkWidth: integer,
@@ -166,16 +163,12 @@ function OpaqueBinResult:resize(width, height, cameraCount, percent)
 			pixelCount,
 			{ shaderstorage = true }
 		)
+	end
 
-		self.prefixSumScratchBuffer = love.graphics.newBuffer(
-			OpaqueBinResult.PIXEL_INDEX_FORMAT,
-			pixelCount,
-			{ shaderstorage = true }
-		)
-
-		self.prefixSumBlockSumsBuffer = love.graphics.newBuffer(
-			OpaqueBinResult.PIXEL_INDEX_FORMAT,
-			math.ceil(pixelCount / OpaqueBinResult.SCAN_BLOCK_SIZE),
+	if not self.overflowCounterBuffer then
+		self.overflowCounterBuffer = love.graphics.newBuffer(
+			OpaqueBinResult.OVERFLOW_COUNTER_FORMAT,
+			1,
 			{ shaderstorage = true }
 		)
 	end
@@ -292,13 +285,8 @@ function OpaqueBinResult:getLightModelInstancePixelIndicesBuffer()
 end
 
 --- @return love.GraphicsBuffer
-function OpaqueBinResult:getPrefixSumScratchBuffer()
-	return self.prefixSumScratchBuffer
-end
-
---- @return love.GraphicsBuffer
-function OpaqueBinResult:getPrefixSumBlockSumsBuffer()
-	return self.prefixSumBlockSumsBuffer
+function OpaqueBinResult:getOverflowCounterBuffer()
+	return self.overflowCounterBuffer
 end
 
 return OpaqueBinResult
