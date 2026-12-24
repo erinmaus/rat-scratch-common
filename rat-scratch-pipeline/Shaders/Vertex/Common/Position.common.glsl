@@ -8,7 +8,5 @@ void ratBuildVertexOutputPosition(in vec4 localPosition, in vec4 worldPosition, 
 	result.worldPosition = worldPosition.xyz;
 	result.viewPosition = viewPosition.xyz;
 	result.position = position;
-	result.screenPosition =
-		vec3(ratScreenSpaceToWindowSpace(ratClipSpaceToScreenSpace(position.xy, position.w), rat_ScreenSize),
-			 ratClipSpaceToScreenSpace(position.z, position.w));
+	result.screenPosition = ratClipSpaceToScreenSpace(position.xyz, position.w);
 }
