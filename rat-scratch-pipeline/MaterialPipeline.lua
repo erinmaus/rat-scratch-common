@@ -201,6 +201,26 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 ---   outputFormat: string,
 --- }
 
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaskVertexOutputFieldShaderVariables {
+---   name: string,
+---   shaderType: string,
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.MaskVertexOutputShaderVariables {
+---   name: string,
+---   fields: RatScratch.Pipeline.MaterialPipeline.MaskVertexOutputFieldShaderVariables[],
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.OpaqueShaderVariables {
+---   material: {
+---     vertex: {
+---       outputs: RatScratch.Pipeline.MaterialPipeline.MaskVertexOutputShaderVariables[],
+---       builders: RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables[],
+---     },
+---   },
+---   path: { vertex: string },
+--- }
+
 --- @alias RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry {
 ---   light: RatScratch.Pipeline.LightModel,
 ---   material: RatScratch.Pipeline.Graphics3D.PipelineMaterial,
@@ -208,7 +228,7 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- }
 
 --- @class RatScratch.Pipeline.MaterialPipeline : RatScratch.Pipeline.impl.Pipeline
---- @field private shaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, table<RatScratch.Pipeline.MaterialPipeline.ShaderTechnique, table<RatScratch.Pipeline.MaterialPipeline.ShaderType, RatScratch.Resource.Resource<love.Shader>>>>>
+--- @field private shaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, table<RatScratch.Pipeline.MaterialPipeline.ShaderTechnique, table<RatScratch.Pipeline.MaterialPipeline.ShaderType, RatScratch.Resource.Resource<love.Shader>> | RatScratch.Resource.Resource<love.Shader>>>>
 --- @field private virtualShaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>>
 --- @field private virtualShadersDirty boolean
 --- @field private materialIndexesDirty boolean
@@ -1182,6 +1202,21 @@ function MaterialPipeline:_getVertexVariantPath(kind, material)
 end
 
 --- @private
+--- @param kind string
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial?
+--- @return string
+function MaterialPipeline:_getVertexVariantIncludePath(kind, material)
+	if material then
+		return ("@Generated/Pipeline/Vertex/%s/%s/Vertex.vert.glsl"):format(
+			kind,
+			material:getName()
+		)
+	end
+
+	return ("@Generated/Pipeline/Vertex/%s/Vertex.vert.glsl"):format(kind)
+end
+
+--- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariablesEntry
 function MaterialPipeline:_generateMaterialLightModelShaderVariables(material)
@@ -1354,6 +1389,26 @@ end
 
 --- @private
 --- @param output string
+--- @return RatScratch.Pipeline.MaterialPipeline.MaskVertexOutputFieldShaderVariables[]
+function MaterialPipeline:_generateMaskVertexOutputFieldsShaderVariables(output)
+	local fields = {}
+
+	local shader = self:getPipelineConfig():getShader()
+	local fieldCount = shader:getOutputFieldCount(output)
+	for fieldIndex = 1, fieldCount do
+		local name, shaderType = shader:getOutputField(output, fieldIndex)
+
+		table.insert(fields, {
+			name = name,
+			shaderType = shaderType,
+		})
+	end
+
+	return fields
+end
+
+--- @private
+--- @param output string
 --- @param gradients boolean
 --- @return RatScratch.Pipeline.MaterialPipeline.ShadeVertexOutputFieldShaderVariables[]
 function MaterialPipeline:_generateShadeVertexOutputFieldsShaderVariables(
@@ -1379,19 +1434,9 @@ function MaterialPipeline:_generateShadeVertexOutputFieldsShaderVariables(
 end
 
 --- @private
---- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param outputs table<string, boolean>
 --- @return RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables[]
-function MaterialPipeline:_generateMaterialBuildFunctionsShaderVariables(
-	material
-)
-	local outputs = { position = true }
-
-	local vertexOutputCount = material:getVertexOutputCount()
-	for vertexOutputIndex = 1, vertexOutputCount do
-		local output = material:getVertexOutput(vertexOutputIndex)
-		outputs[output] = true
-	end
-
+function MaterialPipeline:_generateBuildFunctionsShaderVariables(outputs)
 	local buildFunctions = {}
 
 	local shader = self:getPipelineConfig():getShader()
@@ -1413,6 +1458,21 @@ function MaterialPipeline:_generateMaterialBuildFunctionsShaderVariables(
 	end
 
 	return buildFunctions
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables[]
+function MaterialPipeline:_generateMaterialBuildFunctionsShaderVariables(material)
+	local outputs = { position = true }
+
+	local vertexOutputCount = material:getVertexOutputCount()
+	for vertexOutputIndex = 1, vertexOutputCount do
+		local output = material:getVertexOutput(vertexOutputIndex)
+		outputs[output] = true
+	end
+
+	return self:_generateBuildFunctionsShaderVariables(outputs)
 end
 
 --- @private
@@ -1524,6 +1584,34 @@ function MaterialPipeline:_generateShadeShaderVariables(material)
 			),
 		},
 		attachments = self:_generateGBufferAttachmentShaderVariables(),
+	}
+end
+
+--- @private
+--- @return RatScratch.Pipeline.MaterialPipeline.OpaqueShaderVariables
+function MaterialPipeline:_generateOpaqueShaderVariables()
+	local positionOutput = "position"
+	return {
+		material = {
+			vertex = {
+				outputs = {
+					{
+						name = positionOutput,
+						fields = self:_generateMaskVertexOutputFieldsShaderVariables(
+							positionOutput
+						),
+					},
+				},
+				builders = self:_generateBuildFunctionsShaderVariables({
+					[positionOutput] = true,
+				}),
+			},
+		},
+		path = {
+			vertex = self:_getVertexVariantIncludePath(
+				MaterialPipeline.VERTEX_VARIANT_KIND_OPAQUE
+			),
+		},
 	}
 end
 
@@ -1930,12 +2018,18 @@ end
 --- @private
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
 --- @param virtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
+--- @param variables? table
 --- @return RatScratch.Graphics.ShaderPreprocessOptions
-function MaterialPipeline:_generateRasterShaderConfig(baseConfig, virtualPaths)
+function MaterialPipeline:_generateRasterShaderConfig(
+	baseConfig,
+	virtualPaths,
+	variables
+)
 	return {
 		rootPath = baseConfig.rootPath,
 		rootPaths = baseConfig.rootPaths,
 		virtualPaths = virtualPaths,
+		variables = variables,
 	}
 end
 
@@ -2386,8 +2480,14 @@ function MaterialPipeline:_rebuildShadowDepthShaders(
 end
 
 local VISIBILITY_PATHS_BY_TECHNIQUE = {
-	opaque = "@Pipeline/Base/Visibility/Technique/Opaque.frag.glsl",
 	mask = "@Pipeline/Base/Visibility/Technique/Mask.frag.glsl",
+}
+
+local OPAQUE_VERTEX_PATH = "@Pipeline/Base/Depth/Opaque/Vertex.vert.glsl"
+
+local VISIBILITY_OPAQUE_PATHS = {
+	fragment = "@Pipeline/Base/Visibility/Opaque/Fragment.frag.glsl",
+	vertex = OPAQUE_VERTEX_PATH,
 }
 
 --- @private
@@ -2411,6 +2511,41 @@ function MaterialPipeline:_rebuildVisibilityShaders(
 			config
 		),
 	}
+end
+
+--- @private
+--- @param qualityPreset string
+--- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @return RatScratch.Resource.Resource<love.Shader>
+function MaterialPipeline:_rebuildVisibilityOpaqueShader(
+	qualityPreset,
+	baseConfig
+)
+	local variantPath =
+		self:_getVertexVariantPath(MaterialPipeline.VERTEX_VARIANT_KIND_OPAQUE)
+	local virtualPaths = self:_resolveScopedVirtualPaths(
+		{ [variantPath] = true },
+		nil,
+		self.virtualShaders.visibility
+	)
+
+	assert(
+		virtualPaths,
+		"virtual shader pool is not ready for opaque visibility"
+	)
+
+	local config = self:_generateRasterShaderConfig(
+		baseConfig,
+		virtualPaths,
+		self:_generateOpaqueShaderVariables()
+	)
+
+	return self:getPipelineRuntime():loadShader(
+		VISIBILITY_OPAQUE_PATHS.fragment,
+		VISIBILITY_OPAQUE_PATHS.vertex,
+		qualityPreset,
+		config
+	)
 end
 
 --- @private
@@ -2578,12 +2713,12 @@ function MaterialPipeline:_rebuildShaders(qualityPreset, baseConfig)
 			),
 		},
 		visibility = {
-			opaque = self:_rebuildVisibilityShaders(
-				qualityPreset,
-				baseConfig,
-				visibilityVirtualPaths,
-				"opaque"
-			),
+			opaque = {
+				draw = self:_rebuildVisibilityOpaqueShader(
+					qualityPreset,
+					baseConfig
+				),
+			},
 			mask = self:_rebuildVisibilityShaders(
 				qualityPreset,
 				baseConfig,
