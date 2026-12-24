@@ -691,6 +691,11 @@ function LightModelProperties:getAttachmentFormat(key)
 	return attachment.format
 end
 
+--- @return RatScratch.Graphics.PixelFormat.Format
+function LightModelProperties:getLightOutputFormat()
+	return self.lightOutputFormat
+end
+
 --- @param key string | integer
 --- @return string
 function LightModelProperties:getAttachmentUniformName(key)

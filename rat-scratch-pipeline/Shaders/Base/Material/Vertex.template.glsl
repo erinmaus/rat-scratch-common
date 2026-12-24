@@ -9,7 +9,7 @@ void ratApplyNoneVertexMaterial(in RatScratchPipelineDraw draw, inout RatScratch
 <% if material.source.vertex then %>
 #define ratApplyVertexMaterial ratApply<%- material.name -%>VertexMaterialImpl
 
-#include "<%- material.source.vertex -%>"
+#embed "<%- material.source.vertex -%>"
 
 void ratApply<%- material.name -%>VertexMaterial(in RatScratchPipelineDraw draw,
 												  out RatScratchPipelineFragmentInput fragmentInput)

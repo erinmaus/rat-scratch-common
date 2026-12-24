@@ -138,3 +138,9 @@ vec2 ratScreenSpaceToWindowSpace(vec2 screenPosition, uvec2 screenSize)
 {
 	return vec2(screenPosition.x, 1.0 - screenPosition.y) * vec2(screenSize);
 }
+
+vec2 ratWindowSpaceToScreenSpace(vec2 windowPosition, uvec2 screenSize)
+{
+	vec2 screenPosition = windowPosition / vec2(screenSize);
+	return vec2(screenPosition.x, 1.0 - screenPosition.y);
+}

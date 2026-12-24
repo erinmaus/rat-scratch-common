@@ -7,7 +7,7 @@ void ratApplyNoneFragmentMaterial(in RatScratchPipelineFragmentInput fragmentInp
 <% for i, material in ipairs(materials) do %>
 #define ratApplyFragmentMaterial ratApply<%- material.name -%>FragmentMaterialImpl
 
-#include "<%- material.source.fragment -%>"
+#embed "<%- material.source.fragment -%>"
 
 void ratApply<%- material.name -%>FragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
 													inout RatScratchPipelineFragmentOutput fragmentOutput)

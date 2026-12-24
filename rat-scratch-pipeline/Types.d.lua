@@ -118,6 +118,7 @@ local LightModelDefinitionShader = {}
 --- @class RatScratch.Pipeline.LightModelPropertiesDefinition
 --- @field public properties RatScratch.Pipeline.LightModelPropertiesDefinitionProperty[]
 --- @field public gbuffer? RatScratch.Pipeline.LightModelPropertiesDefinitionGBuffer
+--- @field public lightOutputFormat RatScratch.Graphics.PixelFormat.Format
 local LightModelPropertiesDefinition = {}
 
 --- @class RatScratch.Pipeline.LightModelPropertiesDefinitionProperty

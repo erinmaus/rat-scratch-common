@@ -43,6 +43,9 @@ return {
 		"rat-scratch-pipeline.OITForwardRendererPass"
 	),
 	OpaqueBinResult = require("rat-scratch-pipeline.OpaqueBinResult"),
+	OpaqueLightRenderComputeStage = require(
+		"rat-scratch-pipeline.OpaqueLightRenderComputeStage"
+	),
 	OpaqueShadeRenderComputeStage = require(
 		"rat-scratch-pipeline.OpaqueShadeRenderComputeStage"
 	),

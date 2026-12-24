@@ -2,7 +2,7 @@
 <% if material.source.light then %>
 #define ratApplyFragmentLight ratApply<%- material.name %>FragmentLight
 
-#include "<%- material.source.light -%>"
+#embed "<%- material.source.light -%>"
 
 #undef ratApplyFragmentLight
 

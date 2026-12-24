@@ -48,6 +48,7 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShaderStage
 --- | "shade"
+--- | "light"
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.MaterialPropertyShaderVariableChannel {
 ---   attachment: string,
@@ -173,6 +174,13 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 ---   typesPath: string,
 ---   path: { properties: string },
 ---   attachments: RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[],
+--- }
+
+--- @alias RatScratch.Pipeline.MaterialPipeline.LightShaderVariables {
+---   typesPath: string,
+---   materials: { name: string, path: { properties: string, evaluate: string } }[],
+---   attachments: RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[],
+---   outputFormat: string,
 --- }
 
 --- @class RatScratch.Pipeline.MaterialPipeline : RatScratch.Pipeline.impl.Pipeline
@@ -979,6 +987,20 @@ function MaterialPipeline._getShadePropertiesIncludePath(
 end
 
 --- @private
+--- @param materialName string
+--- @param lightModelName string
+--- @return string
+function MaterialPipeline._getMaterialLightModelIncludePath(
+	materialName,
+	lightModelName
+)
+	return ("@Generated/Pipeline/MaterialLightModel/%s/%s.common.glsl"):format(
+		lightModelName,
+		materialName
+	)
+end
+
+--- @private
 --- @return RatScratch.Pipeline.MaterialPipeline.GBufferAttachmentShaderVariables[]
 function MaterialPipeline:_generateGBufferAttachmentShaderVariables()
 	local lightModelProperties = self:getPipelineConfig()
@@ -1182,6 +1204,49 @@ function MaterialPipeline:_generateShadeShaderVariables(material)
 			),
 		},
 		attachments = self:_generateGBufferAttachmentShaderVariables(),
+	}
+end
+
+--- @private
+--- @param lightModel RatScratch.Pipeline.LightModel
+--- @return { name: string, path: { properties: string, evaluate: string } }[]
+function MaterialPipeline:_generateLightShaderMaterials(lightModel)
+	local materials = {}
+
+	for _, material in ipairs(self.materialsByIndex) do
+		if self.lightModelByMaterial[material] == lightModel then
+			table.insert(materials, {
+				name = material:getName(),
+				path = {
+					properties = MaterialPipeline._getShadePropertiesIncludePath(
+						lightModel:getName(),
+						material:getName()
+					),
+					evaluate = MaterialPipeline._getMaterialLightModelIncludePath(
+						material:getName(),
+						lightModel:getName()
+					),
+				},
+			})
+		end
+	end
+
+	return materials
+end
+
+--- @private
+--- @param lightModel RatScratch.Pipeline.LightModel
+--- @return RatScratch.Pipeline.MaterialPipeline.LightShaderVariables
+function MaterialPipeline:_generateLightShaderVariables(lightModel)
+	return {
+		typesPath = MaterialPipeline._getShadeTypesIncludePath(
+			lightModel:getName()
+		),
+		materials = self:_generateLightShaderMaterials(lightModel),
+		attachments = self:_generateGBufferAttachmentShaderVariables(),
+		outputFormat = self:getPipelineConfig()
+			:getLightModelProperties()
+			:getLightOutputFormat(),
 	}
 end
 
@@ -1888,6 +1953,41 @@ end
 --- @private
 --- @param qualityPreset string
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @return table<integer, RatScratch.Resource.Resource<love.Shader>>
+function MaterialPipeline:_rebuildLightShaders(qualityPreset, baseConfig)
+	local result = {}
+
+	for lightModelIndex, lightModel in ipairs(self.lightModels) do
+		local variables = self:_generateLightShaderVariables(lightModel)
+		local virtualPaths = self:_getShaderVirtualPaths(
+			self.virtualShaders.deferred,
+			self.virtualShaders.shade
+		)
+
+		assert(
+			virtualPaths,
+			"virtual shader pool is not ready for light model %s",
+			lightModel:getName()
+		)
+
+		result[lightModelIndex] = self:getPipelineRuntime():loadComputeShader(
+			"@Pipeline/Base/Opaque/Light.compute.glsl",
+			qualityPreset,
+			{
+				rootPath = baseConfig.rootPath,
+				rootPaths = baseConfig.rootPaths,
+				virtualPaths = virtualPaths,
+				variables = variables,
+			}
+		)
+	end
+
+	return result
+end
+
+--- @private
+--- @param qualityPreset string
+--- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
 function MaterialPipeline:_rebuildShaders(qualityPreset, baseConfig)
 	local deferredVirtualPaths =
 		self:_getShaderVirtualPaths(self.virtualShaders.deferred)
@@ -1973,9 +2073,11 @@ function MaterialPipeline:_rebuildShaders(qualityPreset, baseConfig)
 
 	self.computeShaders[qualityPreset] = {
 		shade = self:_rebuildShadeShaders(qualityPreset, baseConfig),
+		light = self:_rebuildLightShaders(qualityPreset, baseConfig),
 	}
 
 	self:_validateShaderCompatibility(qualityPreset, "shade")
+	self:_validateShaderCompatibility(qualityPreset, "light")
 end
 
 --- @private

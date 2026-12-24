@@ -230,5 +230,7 @@
         ]
       }
     ]
-  }
+  },
+
+  "lightOutputFormat": "rgba16f"
 }
