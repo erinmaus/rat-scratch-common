@@ -14,7 +14,8 @@
     "vertexOutputs": ["position", "normal", "tangent", "textureCoordinate"],
     "shader": {
       "shade": "@Pipeline/Materials/BasicMaterial/BasicMaterial.shade.glsl",
-      "fragment": "@Pipeline/Materials/BasicMaterial/BasicMaterial.frag.glsl"
+      "fragment": "@Pipeline/Materials/BasicMaterial/BasicMaterial.frag.glsl",
+      "mask": "@Pipeline/Materials/BasicMaterial/BasicMaterial.mask.glsl"
     },
     "uniforms": [
       {
