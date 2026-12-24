@@ -35,7 +35,7 @@ local Transform = require("rat-scratch-math.Transform")
 --- | "static"
 --- | "dynamic"
 
---- @class RatScratch.Pipeline.ObjectHandle : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.ObjectHandle : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.ObjectHandle>
 --- @field private id integer
 --- @field private world RatScratch.Pipeline.World
 --- @field private scene RatScratch.Pipeline.Scene
@@ -48,7 +48,6 @@ local Transform = require("rat-scratch-math.Transform")
 --- @field private animationCollections table<RatScratch.Resource.Resource<RatScratch.Graphics.Graphics3D.Animation[]>, true>
 --- @field private models RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineModel>[]
 --- @field private resourcesByInstance table<RatScratch.Resource.Resource, true>
---- @field private eventSource RatScratch.Common.EventSource<RatScratch.Pipeline.ObjectHandle>
 --- @field private defaultMaterials table<RatScratch.Pipeline.Resource.PipelineModelMeshPointer, RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private overrideMaterials table<RatScratch.Pipeline.Resource.PipelineModelMeshPointer, RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private resourceToUniforms table<RatScratch.Resource.Resource, table<RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform, table<RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineMesh, true>>>>
@@ -72,7 +71,6 @@ function ObjectHandle:new(id, world, transformType)
 	self.animationToResource = {}
 	self.animationCollections = {}
 	self.resourcesByInstance = {}
-	self.eventSource = EventSource(self)
 
 	self.defaultMaterials = {}
 	self.overrideMaterials = {}
@@ -127,9 +125,8 @@ function ObjectHandle:move(scene)
 		scene:addObject(self)
 	end
 
-	self.eventSource:process(
-		ObjectHandleEvent.fromSceneUpdated(scene, previousScene)
-	)
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromSceneUpdated(scene, previousScene))
 end
 
 function ObjectHandle:getWorld()
@@ -151,7 +148,8 @@ end
 --- @param transform love.Transform
 function ObjectHandle:setTransform(transform)
 	self.transform:setMatrix(transform:getMatrix())
-	self.eventSource:process(ObjectHandleEvent.fromTransformed(self.transform))
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromTransformed(self.transform))
 
 	self.transformedBoundsDirty = true
 end
@@ -295,7 +293,7 @@ function ObjectHandle.less(a, b)
 	return a.id < b.id
 end
 
-ObjectHandle.listen, ObjectHandle.silence = EventSource.mixin("eventSource")
+EventSource.mixin(ObjectHandle)
 
 --- @param resource RatScratch.Resource.Resource
 --- @param resourceType RatScratch.Common.BaseObject | unknown
@@ -306,9 +304,8 @@ function ObjectHandle:addResource(resource, resourceType)
 	end
 
 	self.resourcesByInstance[resource] = true
-	self.eventSource:process(
-		ObjectHandleEvent.fromResourceAdded(resource, resourceType)
-	)
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromResourceAdded(resource, resourceType))
 
 	return true
 end
@@ -322,9 +319,8 @@ function ObjectHandle:removeResource(resource, resourceType)
 	end
 
 	self.resourcesByInstance[resource] = nil
-	self.eventSource:process(
-		ObjectHandleEvent.fromResourceRemoved(resource, resourceType)
-	)
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromResourceRemoved(resource, resourceType))
 
 	return true
 end
@@ -358,7 +354,8 @@ function ObjectHandle:_updateSkeleton(skeleton)
 
 	local previousAnimator = self.animator
 	self.animator = Animator(self.animatorProvider)
-	self.eventSource:process(ObjectHandleEvent.fromAnimatorAdded(self.animator))
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromAnimatorAdded(self.animator))
 
 	if previousAnimator then
 		self.animator:copyFrom(previousAnimator)
@@ -402,9 +399,8 @@ function ObjectHandle:detachSkeleton()
 	self:removeResource(self.skeleton, Skeleton)
 
 	if self.animator then
-		self.eventSource:process(
-			ObjectHandleEvent.fromAnimatorRemoved(self.animator)
-		)
+		self:getEventSource()
+			:process(ObjectHandleEvent.fromAnimatorRemoved(self.animator))
 		self.animator = nil
 	end
 
@@ -786,7 +782,7 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 	self.overrideMaterials[meshResource] = overrideMaterial
 
 	if not overrideMaterial then
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialAdded(
 				mesh,
 				self.defaultMaterials[mesh]
@@ -831,7 +827,7 @@ function ObjectHandle:_updateModel(modelResource, previousModel)
 			end
 
 			if self.defaultMaterials[mesh] then
-				self.eventSource:process(
+				self:getEventSource():process(
 					ObjectHandleEvent.fromMaterialRemoved(
 						mesh,
 						self.defaultMaterials[mesh]
@@ -847,7 +843,7 @@ function ObjectHandle:_updateModel(modelResource, previousModel)
 		end
 	end
 
-	self.eventSource:process(ObjectHandleEvent.fromDrawUpdated())
+	self:getEventSource():process(ObjectHandleEvent.fromDrawUpdated())
 end
 
 --- @private
@@ -913,14 +909,14 @@ function ObjectHandle:setModelMeshMaterial(mesh, material)
 	end
 
 	if self.overrideMaterials[mesh] then
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialRemoved(
 				mesh,
 				self.overrideMaterials[mesh]
 			)
 		)
 	else
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialRemoved(
 				mesh,
 				self.defaultMaterials[mesh]
@@ -930,14 +926,14 @@ function ObjectHandle:setModelMeshMaterial(mesh, material)
 
 	self.overrideMaterials[mesh] = material
 	if self.overrideMaterials[mesh] then
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialAdded(
 				mesh,
 				self.overrideMaterials[mesh]
 			)
 		)
 	else
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialAdded(
 				mesh,
 				self.defaultMaterials[mesh]

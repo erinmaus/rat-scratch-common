@@ -1770,16 +1770,24 @@ function MaterialPipeline:_rebuildMaterialTemplateShader(path, config)
 		ShaderFragmentResourceType,
 		{ filename = path, options = config }
 	)
-	resource:listen(
-		ResourceEvent.MODIFY,
-		self._onMaterialTemplateShaderModify,
-		self
-	)
-	resource:listen(
-		ResourceEvent.FREE,
-		self._onMaterialTemplateShaderFree,
-		self
-	)
+	if
+		not resource:listening(
+			ResourceEvent.MODIFY,
+			self._onMaterialTemplateShaderModify,
+			self
+		)
+	then
+		resource:listen(
+			ResourceEvent.MODIFY,
+			self._onMaterialTemplateShaderModify,
+			self
+		)
+		resource:listen(
+			ResourceEvent.FREE,
+			self._onMaterialTemplateShaderFree,
+			self
+		)
+	end
 
 	return resource
 end

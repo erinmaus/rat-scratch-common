@@ -9,12 +9,11 @@ local PropertySchemaEvent =
 	require("rat-scratch-pipeline.Buffer.PropertySchemaEvent")
 local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
 
---- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private materialPipeline RatScratch.Pipeline.MaterialPipeline
 --- @field private material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @field private lightModelInstance RatScratch.Pipeline.LightModelInstance
 --- @field private propertyInstance RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance
---- @field private eventSource RatScratch.Common.EventSource<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private alphaMode RatScratch.Graphics.Graphics3D.MaterialAlphaMode
 --- @overload fun(materialPipeline: RatScratch.Pipeline.MaterialPipeline, material: RatScratch.Pipeline.Graphics3D.PipelineMaterial, lightModelInstance: RatScratch.Pipeline.LightModelInstance, propertyInstance: RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance): RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
 local PipelineMaterialInstance = Object()
@@ -62,13 +61,10 @@ function PipelineMaterialInstance:new(
 		self
 	)
 
-	self.eventSource = EventSource(self)
-
 	self:setLightModelInstance(lightModelInstance)
 end
 
-PipelineMaterialInstance.listen, PipelineMaterialInstance.silence =
-	EventSource.mixin("eventSource")
+EventSource.mixin(PipelineMaterialInstance)
 
 function PipelineMaterialInstance:getMaterial()
 	return self.material
@@ -95,7 +91,7 @@ function PipelineMaterialInstance:setLightModelInstance(lightModelInstance)
 
 	self.lightModelInstance = lightModelInstance
 
-	self.eventSource:process(PipelineMaterialInstanceEvent.fromModify())
+	self:getEventSource():process(PipelineMaterialInstanceEvent.fromModify())
 end
 
 do
@@ -156,7 +152,8 @@ end
 function PipelineMaterialInstance:_onPropertyModify(event)
 	local uniform = self.material:getUniform(event:getName())
 	if uniform ~= nil then
-		self.eventSource:process(PipelineMaterialInstanceEvent.fromSet(uniform))
+		self:getEventSource()
+			:process(PipelineMaterialInstanceEvent.fromSet(uniform))
 	end
 end
 
@@ -246,7 +243,7 @@ function PipelineMaterialInstance:setAlphaMode(value)
 
 	self.alphaMode = value
 
-	self.eventSource:process(PipelineMaterialInstanceEvent.fromModify())
+	self:getEventSource():process(PipelineMaterialInstanceEvent.fromModify())
 end
 
 function PipelineMaterialInstance:getAlphaMode()

@@ -10,7 +10,7 @@ local PipelineBufferContextEvent =
 local PipelinePointer = require("rat-scratch-pipeline.Buffer.PipelinePointer")
 
 --- @generic T
---- @class RatScratch.Pipeline.Buffer.PipelineBufferContext<T> : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.Buffer.PipelineBufferContext<T> : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.Buffer.PipelineBufferContext<T>>
 --- @overload fun(count: integer): RatScratch.Pipeline.Buffer.PipelineBufferContext<T>
 --- @field private instances any[][]
 --- @field private indexCountByInstance table<T, number[]>
@@ -28,7 +28,6 @@ local PipelineBufferContext = Object()
 function PipelineBufferContext:new(count)
 	count = Common.nextPowerOfTwo(count)
 
-	self.eventSource = EventSource(self)
 	self.instances = {}
 	self.indexCountByInstance = {}
 	self.tablePool = TablePool()
@@ -47,8 +46,7 @@ function PipelineBufferContext:new(count)
 	table.insert(self.freeInstancesByCount, freeInstance)
 end
 
-PipelineBufferContext.listen, PipelineBufferContext.silence =
-	EventSource.mixin("eventSource")
+EventSource.mixin(PipelineBufferContext)
 
 function PipelineBufferContext:getReservedCount()
 	return self.reservedCount
@@ -103,7 +101,7 @@ function PipelineBufferContext:_resize(count)
 	local previousCount = self.reservedCount
 	self.reservedCount = reservedCount
 
-	self.eventSource:process(
+	self:getEventSource():process(
 		PipelineBufferContextEvent.fromResize(previousCount, reservedCount)
 	)
 end
@@ -118,7 +116,7 @@ function PipelineBufferContext:compact()
 		local index, count, instance = unpack(instanceInfo)
 		instanceInfo[1] = n
 
-		self.eventSource:process(
+		self:getEventSource():process(
 			PipelineBufferContextEvent.fromCompact(instance, n, index, count)
 		)
 

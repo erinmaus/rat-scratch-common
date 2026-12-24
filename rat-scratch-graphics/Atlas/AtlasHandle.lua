@@ -2,14 +2,12 @@ local Object = require("rat-scratch-common").Object
 local EventSource = require("rat-scratch-common").EventSource
 local AtlasEvent = require("rat-scratch-graphics.Atlas.AtlasEvent")
 
---- @class RatScratch.Graphics.Atlas.AtlasHandle : RatScratch.Common.BaseObject
+--- @class RatScratch.Graphics.Atlas.AtlasHandle : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Graphics.Atlas.AtlasHandle>
 --- @overload fun(): RatScratch.Graphics.Atlas.AtlasHandle
---- @field private eventSource RatScratch.Common.EventSource<RatScratch.Graphics.Atlas.AtlasHandle>
 --- @field private proxy userdata
 local AtlasHandle = Object()
 
 function AtlasHandle:new()
-	self.eventSource = EventSource(self)
 	self.proxy = newproxy(true)
 
 	local metatable = getmetatable(self.proxy)
@@ -26,15 +24,15 @@ end
 
 --- @protected
 function AtlasHandle:fireFree()
-	self.eventSource:process(AtlasEvent.fromFree())
+	self:getEventSource():process(AtlasEvent.fromFree())
 end
 
 --- @protected
 function AtlasHandle:fireModify()
-	self.eventSource:process(AtlasEvent.fromModify())
+	self:getEventSource():process(AtlasEvent.fromModify())
 end
 
-AtlasHandle.listen, AtlasHandle.silence = EventSource.mixin("eventSource")
+EventSource.mixin(AtlasHandle)
 
 --- @return integer
 function AtlasHandle:getWidth()

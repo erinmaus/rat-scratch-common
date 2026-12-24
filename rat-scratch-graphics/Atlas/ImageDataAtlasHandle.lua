@@ -1,5 +1,4 @@
 local Object = require("rat-scratch-common").Object
-local EventSource = require("rat-scratch-common").EventSource
 local AtlasHandle = require("rat-scratch-graphics.Atlas.AtlasHandle")
 
 --- @class RatScratch.Graphics.Atlas.ImageDataAtlasHandle : RatScratch.Graphics.Atlas.AtlasHandle

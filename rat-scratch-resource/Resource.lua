@@ -4,18 +4,16 @@ local EventSource = require("rat-scratch-common").EventSource
 local ResourceEvent = require("rat-scratch-resource.ResourceEvent")
 
 --- @generic T
---- @class RatScratch.Resource.Resource<T> : RatScratch.Common.BaseObject
+--- @class RatScratch.Resource.Resource<T> : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Resource.Resource<T>>
 --- @overload fun(id: integer): RatScratch.Resource.Resource<T>
 --- @field private id integer
 --- @field private value T
---- @field private eventSource RatScratch.Common.EventSource
 --- @field private gcHandle userdata
 local Resource = Object()
 
 --- @param id integer
 function Resource:new(id)
 	self.id = id
-	self.eventSource = EventSource(self)
 	self.gcHandle = newproxy(true)
 
 	getmetatable(self.gcHandle).__gc = function()
@@ -24,15 +22,15 @@ function Resource:new(id)
 	end
 end
 
-Resource.listen, Resource.silence = EventSource.mixin("eventSource")
+EventSource.mixin(Resource)
 
 function Resource:free()
-	self.eventSource:process(ResourceEvent.fromFree())
+	self:getEventSource():process(ResourceEvent.fromFree())
 end
 
 function Resource:release()
 	self.value = nil
-	self.eventSource:process(ResourceEvent.fromRelease())
+	self:getEventSource():process(ResourceEvent.fromRelease())
 end
 
 function Resource:getID()
@@ -61,7 +59,7 @@ function Resource:set(value)
 	else
 		local previousValue
 		previousValue, self.value = self.value, value
-		self.eventSource:process(ResourceEvent.fromModify(previousValue))
+		self:getEventSource():process(ResourceEvent.fromModify(previousValue))
 	end
 end
 

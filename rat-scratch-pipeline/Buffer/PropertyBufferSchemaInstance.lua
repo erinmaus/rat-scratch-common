@@ -6,14 +6,13 @@ local PropertySchemaEvent =
 	require("rat-scratch-pipeline.Buffer.PropertySchemaEvent")
 local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
 
---- @class RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance>
 --- @field private schema RatScratch.Pipeline.Buffer.PropertyBufferSchema
 --- @field private registry RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry?
 --- @field private values number[]
 --- @field private pendingValues number[]
 --- @field private bytes love.ByteData
 --- @field private isDirty boolean
---- @field private eventSource RatScratch.Common.EventSource
 --- @overload fun(schema: RatScratch.Pipeline.Buffer.PropertyBufferSchema, registry?: RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry): RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance
 local PropertyBufferSchemaInstance = Object()
 
@@ -28,8 +27,6 @@ function PropertyBufferSchemaInstance:new(schema, registry)
 	self.pendingValues = Table.new(format:getComponentCount(), 0)
 	self.bytes = love.data.newByteData(format:getStride())
 
-	self.eventSource = EventSource(self)
-
 	BufferFormat.copyFromByteDataToFlatTable(
 		format,
 		0,
@@ -43,8 +40,7 @@ function PropertyBufferSchemaInstance:new(schema, registry)
 	self:_flush()
 end
 
-PropertyBufferSchemaInstance.listen, PropertyBufferSchemaInstance.silence =
-	EventSource.mixin("eventSource")
+EventSource.mixin(PropertyBufferSchemaInstance)
 
 --- @return RatScratch.Pipeline.Buffer.PropertyBufferSchema
 function PropertyBufferSchemaInstance:getSchema()
@@ -127,7 +123,7 @@ function PropertyBufferSchemaInstance:_updateUniform(name)
 	Table.transfer(self.values, self.pendingValues, count, offset, 1)
 	self.isDirty = true
 
-	self.eventSource:process(PropertySchemaEvent.fromModify(name))
+	self:getEventSource():process(PropertySchemaEvent.fromModify(name))
 end
 
 --- @param name string | integer
@@ -194,7 +190,7 @@ function PropertyBufferSchemaInstance:getBytes()
 end
 
 function PropertyBufferSchemaInstance:free()
-	self.eventSource:process(PropertySchemaEvent.fromFree())
+	self:getEventSource():process(PropertySchemaEvent.fromFree())
 end
 
 return PropertyBufferSchemaInstance

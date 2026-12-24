@@ -11,7 +11,7 @@ local PerspectiveFOVCameraProjection =
 local ReflectionProbeEvent =
 	require("rat-scratch-pipeline.ReflectionProbeEvent")
 
---- @class RatScratch.Pipeline.ReflectionProbe : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.ReflectionProbe : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.ReflectionProbe>
 --- @field private data number[]
 --- @field private perspective RatScratch.Pipeline.PerspectiveFOVCameraProjection
 --- @field private cameras RatScratch.Pipeline.Camera<RatScratch.Pipeline.PerspectiveFOVCameraProjection, RatScratch.Pipeline.ArcballCameraView>[]
@@ -22,7 +22,6 @@ local ReflectionProbeEvent =
 --- @field private falloffBoundsMax RatScratch.Math.Vector3
 --- @field private isStatic boolean
 --- @field private isDirty boolean
---- @field private eventSource RatScratch.Common.EventSource<RatScratch.Pipeline.ReflectionProbe>
 --- @overload fun(): RatScratch.Pipeline.ReflectionProbe
 local ReflectionProbe = Object()
 
@@ -54,12 +53,9 @@ function ReflectionProbe:new()
 
 	self.isStatic = true
 	self.isDirty = false
-
-	self.eventSource = EventSource(self)
 end
 
-ReflectionProbe.listen, ReflectionProbe.silence =
-	EventSource.mixin("eventSource")
+EventSource.mixin(ReflectionProbe)
 
 function ReflectionProbe:getData()
 	return self.data
@@ -74,7 +70,7 @@ end
 function ReflectionProbe:dirty()
 	if not self.isDirty then
 		self.isDirty = true
-		self.eventSource:process(ReflectionProbeEvent.fromUpdate())
+		self:getEventSource():process(ReflectionProbeEvent.fromUpdate())
 	end
 end
 
