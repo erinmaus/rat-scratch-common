@@ -24,11 +24,11 @@ void ratApplyDefaultFragmentLight(in RatScratchPipelineFragmentOutput fragmentOu
 {
 	float shadow = 1.0; // TODO: Implement actual shadow sampling
 	vec3 cameraPosition = rat_Cameras[fragmentOutput.cameraIndex].inverseViewTransform[3].xyz;
-	ratApplyPBR(fragmentOutput, safeNormalize(directionalLight.direction),
-				directionalLight.color.rgb * shadow * fragmentOutput.albedo.a, cameraPosition, result);
-	result.fluorescence +=
-		fragmentOutput.fluorescence *
-		vec3(max(dot(fragmentOutput.normal, directionalLight.direction), 0.0) * directionalLight.ultraviolet);
+	vec3 lightDirection = safeNormalize(directionalLight.direction);
+	ratApplyPBR(fragmentOutput, lightDirection, directionalLight.color.rgb * shadow * fragmentOutput.albedo.a,
+				cameraPosition, result);
+	result.fluorescence += fragmentOutput.fluorescence *
+						   vec3(max(dot(fragmentOutput.normal, lightDirection), 0.0) * directionalLight.ultraviolet);
 }
 
 void ratApplyDefaultFragmentLight(in RatScratchPipelineFragmentOutput fragmentOutput,

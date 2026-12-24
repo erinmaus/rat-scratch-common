@@ -21,8 +21,9 @@ void ratApplyDefaultLight(in RatScratchPipelineLightGeometry geometry,
 						  in RatScratchPipelineDirectionalLight light, inout RatScratchPipelineLightResult result)
 {
 	RatScratchPipelineLightModelInput lightModelInput;
+	vec3 lightDirection = safeNormalize(light.direction);
 	lightModelInput.surfaceWorldPosition = geometry.surfaceWorldPosition;
-	lightModelInput.lightDirection = safeNormalize(light.direction);
+	lightModelInput.lightDirection = lightDirection;
 	lightModelInput.lightPosition = vec3(0.0);
 	lightModelInput.lightType = RAT_SCRATCH_LIGHT_TYPE_DIRECTIONAL;
 	lightModelInput.viewDirection = geometry.viewDirection;
@@ -34,7 +35,7 @@ void ratApplyDefaultLight(in RatScratchPipelineLightGeometry geometry,
 	result.color += lightModelInput.radiance * evaluated.color;
 	result.color +=
 		ratApplyDefaultLightImplGetFluorescence(properties).rgb *
-		vec3(max(dot(ratApplyDefaultLightImplGetNormal(properties), light.direction), 0.0) * light.ultraviolet);
+		vec3(max(dot(ratApplyDefaultLightImplGetNormal(properties), lightDirection), 0.0) * light.ultraviolet);
 }
 
 void ratApplyDefaultLight(in RatScratchPipelineLightGeometry geometry,
