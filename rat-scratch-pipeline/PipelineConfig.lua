@@ -377,26 +377,56 @@ end
 --- @alias RatScratch.Pipeline.PipelineConfig.VertexShaderVariables { vertex: { attributes: RatScratch.Pipeline.PipelineConfig.VertexAttribute[] }, buffers: { name: string, scalar: string }[] }
 
 --- @private
+--- @param attributes string[]?
 --- @return RatScratch.Pipeline.PipelineConfig.VertexShaderVariables
-function PipelineConfig:_generateVertexShaderVariables()
+function PipelineConfig:_generateVertexShaderVariables(attributes)
+	local vertexAttributes = self:_getVertexAttributes()
+	local selectedBuffers
+
+	if attributes then
+		local selectedAttributes = {}
+		for _, attribute in ipairs(attributes) do
+			selectedAttributes[attribute] = true
+		end
+
+		selectedBuffers = {}
+		for _, attribute in ipairs(vertexAttributes) do
+			if selectedAttributes[attribute.field] then
+				selectedBuffers[attribute.buffer] = true
+			end
+		end
+
+		local filteredAttributes = {}
+		for _, attribute in ipairs(vertexAttributes) do
+			if selectedBuffers[attribute.buffer] then
+				table.insert(filteredAttributes, attribute)
+			end
+		end
+
+		vertexAttributes = filteredAttributes
+	end
+
 	local buffers = {}
 
 	for _, vertexBufferInfo in ipairs(self.vertexBuffers) do
-		local inputFormatInstance = vertexBufferInfo:getInputFormat()
-		local inputFormat = inputFormatInstance:getFormat()
+		local bufferName = vertexBufferInfo:getBufferName()
+		if not selectedBuffers or selectedBuffers[bufferName] then
+			local inputFormatInstance = vertexBufferInfo:getInputFormat()
+			local inputFormat = inputFormatInstance:getFormat()
 
-		table.insert(buffers, {
-			name = vertexBufferInfo:getBufferName(),
-			scalar = BufferFormat.getFormatShaderType(
-				inputFormatInstance:getScalarType(inputFormat[1].name)
-			),
-		})
+			table.insert(buffers, {
+				name = bufferName,
+				scalar = BufferFormat.getFormatShaderType(
+					inputFormatInstance:getScalarType(inputFormat[1].name)
+				),
+			})
+		end
 	end
 
 	--- @type RatScratch.Pipeline.PipelineConfig.VertexShaderVariables
 	local variables = {
 		vertex = {
-			attributes = self:_getVertexAttributes(),
+			attributes = vertexAttributes,
 		},
 
 		buffers = buffers,
@@ -405,13 +435,13 @@ function PipelineConfig:_generateVertexShaderVariables()
 	return variables
 end
 
---- @private
+--- @param attributes string[]?
 --- @return RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
-function PipelineConfig:_loadBaseVertexShader()
+function PipelineConfig:loadVertexShader(attributes)
 	return ResourceLoader.load(ShaderFragmentResourceType, {
 		filename = "@Pipeline/Base/Vertex/Vertex.template.glsl",
 		options = {
-			variables = self:_generateVertexShaderVariables(),
+			variables = self:_generateVertexShaderVariables(attributes),
 			rootPath = ("%s/Shaders"):format(
 				RatScratchModule.getSelfPath("rat-scratch-graphics")
 			),
@@ -422,6 +452,12 @@ function PipelineConfig:_loadBaseVertexShader()
 			},
 		},
 	})
+end
+
+--- @private
+--- @return RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
+function PipelineConfig:_loadBaseVertexShader()
+	return self:loadVertexShader()
 end
 
 return PipelineConfig

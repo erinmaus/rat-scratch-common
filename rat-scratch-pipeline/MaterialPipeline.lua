@@ -243,6 +243,21 @@ MaterialPipeline.DEFAULT_LIGHT_MODEL_NAME = "PBR"
 MaterialPipeline.APPLY_LIGHTS_VIRTUAL_PATH =
 	"generated:/Pipeline/Path/Opaque/Light/ApplyLights.common.glsl"
 
+MaterialPipeline.VERTEX_FULL_VIRTUAL_PATH =
+	"generated:/Pipeline/Vertex/Vertex.vert.glsl"
+
+MaterialPipeline.VERTEX_VARIANT_KIND_OPAQUE = "Opaque"
+
+MaterialPipeline.VERTEX_VARIANT_KIND_MASK = "Mask"
+
+MaterialPipeline.VERTEX_VARIANT_KIND_SHADE = "Shade"
+
+MaterialPipeline.VERTEX_OPAQUE_ATTRIBUTES = {
+	"position",
+	"boneIndex",
+	"boneWeight",
+}
+
 MaterialPipeline.DEFAULT_LIGHT_MATERIAL = PipelineMaterial.fromDefinition({
 	name = "builtin::default",
 	passes = { "deferred", "forward" },
@@ -1118,6 +1133,56 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return string[]
+function MaterialPipeline:_getVertexVariantAttributes(material)
+	local shader = self:getPipelineConfig():getShader()
+
+	local outputs = { ["position"] = true }
+	for vertexOutputIndex = 1, material:getVertexOutputCount() do
+		local output = material:getVertexOutput(vertexOutputIndex)
+		outputs[output] = true
+	end
+
+	local attributes = { ["position"] = true }
+	for output in pairs(outputs) do
+		for _, role in ipairs(PipelineConfig.VERTEX_BUFFER_ROLES) do
+			local attributeCount = shader:getBuildAttributeCount(role, output)
+			for attributeIndex = 1, attributeCount do
+				local attribute =
+					shader:getBuildAttribute(role, output, attributeIndex)
+				if attribute then
+					attributes[attribute] = true
+				end
+			end
+		end
+	end
+
+	local result = {}
+	for attribute in pairs(attributes) do
+		table.insert(result, attribute)
+	end
+	Table.sort(result, 1, #result, Text.compare)
+
+	return result
+end
+
+--- @private
+--- @param kind string
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial?
+--- @return string
+function MaterialPipeline:_getVertexVariantPath(kind, material)
+	if material then
+		return ("generated:/Pipeline/Vertex/%s/%s/Vertex.vert.glsl"):format(
+			kind,
+			material:getName()
+		)
+	end
+
+	return ("generated:/Pipeline/Vertex/%s/Vertex.vert.glsl"):format(kind)
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariablesEntry
 function MaterialPipeline:_generateMaterialLightModelShaderVariables(material)
 	local lightModelProperties = self:getPipelineConfig()
@@ -1882,6 +1947,69 @@ function MaterialPipeline:_getMaterialTemplateShaderConfig(
 end
 
 --- @private
+--- @param attributes string[]
+--- @return RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
+function MaterialPipeline:_loadVertexVariantShader(attributes)
+	local resource = self:getPipelineConfig():loadVertexShader(attributes)
+	if
+		not resource:listening(
+			ResourceEvent.MODIFY,
+			self._onMaterialTemplateShaderModify,
+			self
+		)
+	then
+		resource:listen(
+			ResourceEvent.MODIFY,
+			self._onMaterialTemplateShaderModify,
+			self
+		)
+		resource:listen(
+			ResourceEvent.FREE,
+			self._onMaterialTemplateShaderFree,
+			self
+		)
+	end
+
+	return resource
+end
+
+--- @private
+--- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>, table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
+function MaterialPipeline:_rebuildVertexVariantShaders()
+	local visibilityShaders = {}
+	local shadeShaders = {}
+
+	visibilityShaders[self:_getVertexVariantPath(
+		MaterialPipeline.VERTEX_VARIANT_KIND_OPAQUE
+	)] =
+		self:_loadVertexVariantShader(MaterialPipeline.VERTEX_OPAQUE_ATTRIBUTES)
+
+	for _, material in ipairs(self.materialsByIndex) do
+		if self:getResolvedMaskMaterial(material) then
+			visibilityShaders[self:_getVertexVariantPath(
+				MaterialPipeline.VERTEX_VARIANT_KIND_MASK,
+				material
+			)] =
+				self:_loadVertexVariantShader(
+					self:_getVertexVariantAttributes(material)
+				)
+		end
+	end
+
+	for _, material in ipairs(self.materialsByIndex) do
+		shadeShaders[self:_getVertexVariantPath(
+			MaterialPipeline.VERTEX_VARIANT_KIND_SHADE,
+			material
+		)] =
+			self:_loadVertexVariantShader(
+				self:_getVertexVariantAttributes(material)
+			)
+	end
+
+	return visibilityShaders, shadeShaders
+end
+
+--- @private
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
 --- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 function MaterialPipeline:_rebuildShadeTemplateShaders(baseConfig)
@@ -2044,20 +2172,28 @@ end
 
 --- @private
 --- @param requested table<string, boolean>
+--- @param virtualPathOverrides? table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 --- @param ... table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 --- @return table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>?
-function MaterialPipeline:_resolveScopedVirtualPaths(requested, ...)
+function MaterialPipeline:_resolveScopedVirtualPaths(
+	requested,
+	virtualPathOverrides,
+	...
+)
 	local virtualPaths = {}
 
 	for requestedPath in pairs(requested) do
-		local shaderFragmentResource
+		local shaderFragmentResource = virtualPathOverrides
+			and virtualPathOverrides[requestedPath]
 
-		for sourceIndex = 1, select("#", ...) do
-			local bucketResource = select(sourceIndex, ...)[requestedPath]
+		if shaderFragmentResource == nil then
+			for sourceIndex = 1, select("#", ...) do
+				local bucketResource = select(sourceIndex, ...)[requestedPath]
 
-			if bucketResource ~= nil then
-				shaderFragmentResource = bucketResource
-				break
+				if bucketResource ~= nil then
+					shaderFragmentResource = bucketResource
+					break
+				end
 			end
 		end
 
@@ -2083,11 +2219,13 @@ end
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param lightModel RatScratch.Pipeline.LightModel
 --- @param extraVirtualPaths table<string, boolean>
+--- @param virtualPathOverrides? table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 --- @return table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>?
 function MaterialPipeline:_getComputeVirtualPaths(
 	material,
 	lightModel,
-	extraVirtualPaths
+	extraVirtualPaths,
+	virtualPathOverrides
 )
 	local lightModelName = lightModel:getName()
 	local materialName = material:getName()
@@ -2108,9 +2246,15 @@ function MaterialPipeline:_getComputeVirtualPaths(
 	for extraVirtualPath in pairs(extraVirtualPaths) do
 		requested[extraVirtualPath] = true
 	end
+	if virtualPathOverrides then
+		for virtualPath in pairs(virtualPathOverrides) do
+			requested[virtualPath] = true
+		end
+	end
 
 	return self:_resolveScopedVirtualPaths(
 		requested,
+		virtualPathOverrides,
 		schemaVirtualShaders,
 		self.virtualShaders.deferred,
 		self.virtualShaders.shade
@@ -2266,10 +2410,23 @@ function MaterialPipeline:_rebuildShadeShaders(qualityPreset, baseConfig)
 
 	for materialIndex, material in ipairs(self.materialsByIndex) do
 		local variables = self:_generateShadeShaderVariables(material)
+		local shadeVariantPath = self:_getVertexVariantPath(
+			MaterialPipeline.VERTEX_VARIANT_KIND_SHADE,
+			material
+		)
+		local shadeVariantResource = self.virtualShaders.shade[shadeVariantPath]
+		assert(
+			shadeVariantResource,
+			"shade vertex variant is not ready for material %s",
+			material:getName()
+		)
 		local virtualPaths = self:_getComputeVirtualPaths(
 			material,
 			self.lightModelByMaterial[material],
-			{ ["generated:/Pipeline/Vertex/Vertex.vert.glsl"] = true }
+			{},
+			{
+				[MaterialPipeline.VERTEX_FULL_VIRTUAL_PATH] = shadeVariantResource,
+			}
 		)
 
 		assert(
@@ -2509,11 +2666,20 @@ function MaterialPipeline:_buildVirtualShaders()
 		return false
 	end
 
+	local visibilityVertexVariants, shadeVertexVariants =
+		self:_rebuildVertexVariantShaders()
+
 	local deferredShaders = Table.cloneHash(materialShaders)
 	local forwardShaders = Table.cloneHash(materialShaders)
 	local depthShaders = Table.cloneHash(materialShaders)
 	local visibilityShaders = Table.cloneHash(materialShaders)
 	visibilityShaders[MaterialPipeline.APPLY_LIGHTS_VIRTUAL_PATH] = nil
+	for filename, shaderFragmentResource in pairs(visibilityVertexVariants) do
+		visibilityShaders[filename] = shaderFragmentResource
+	end
+	for filename, shaderFragmentResource in pairs(shadeVertexVariants) do
+		shadeShaders[filename] = shaderFragmentResource
+	end
 
 	local evaluateShaders = self:_rebuildMaterialLightModelShaders(baseConfig)
 	for filename, shaderFragmentResource in pairs(evaluateShaders) do
