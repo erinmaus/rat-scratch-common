@@ -93,13 +93,28 @@ function PipelineConfig:new(definition)
 	self.meshletFormat = MeshletFormat(definition.mesh.meshletFormat)
 
 	if definition.shader then
-		local bufferRoles = {}
-		for role in pairs(self.vertexBufferByRole) do
-			bufferRoles[role] = true
+		local attributesByRole = {}
+		for role, vertexBuffersByRole in pairs(self.vertexBufferByRole) do
+			local roleAttributes = {}
+			for _, buffer in ipairs(vertexBuffersByRole) do
+				local vertexFormat = buffer:getVertexFormat():getFormat()
+				for _, attribute in ipairs(vertexFormat) do
+					roleAttributes[attribute.name] = true
+				end
+			end
+			attributesByRole[role] = roleAttributes
+		end
+
+		local staticAttributes = attributesByRole.static
+		local skinnedAttributes = attributesByRole.skinned
+		if staticAttributes and skinnedAttributes then
+			for attribute in pairs(staticAttributes) do
+				skinnedAttributes[attribute] = true
+			end
 		end
 
 		self.meshShader =
-			PipelineMeshShaderConfig(definition.shader, bufferRoles)
+			PipelineMeshShaderConfig(definition.shader, attributesByRole)
 	end
 
 	if definition.material then

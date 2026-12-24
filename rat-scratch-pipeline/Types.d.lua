@@ -66,6 +66,7 @@ local MeshShaderOutputFieldsDefinition = {}
 --- @field public role string
 --- @field public output string
 --- @field public source string
+--- @field public attributes string[]
 local MeshShaderFunctionDefinition = {}
 
 --- @class RatScratch.Pipeline.PipelineMeshShaderDefinition

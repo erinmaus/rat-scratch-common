@@ -3,16 +3,17 @@ local assert = require("rat-scratch-common").Debug.assert
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 
 --- @class RatScratch.Pipeline.PipelineMeshShaderConfig : RatScratch.Common.BaseObject
---- @overload fun(definition: RatScratch.Pipeline.PipelineMeshShaderDefinition, bufferRoles: table<string, boolean>): RatScratch.Pipeline.PipelineMeshShaderConfig
+--- @overload fun(definition: RatScratch.Pipeline.PipelineMeshShaderDefinition, attributesByRole: table<string, table<string, boolean>>): RatScratch.Pipeline.PipelineMeshShaderConfig
 --- @field private outputs string[]
 --- @field private outputsByName table<string, boolean>
 --- @field private fields table<string, { name: string, shaderType: string, gradient: boolean }[]>
 --- @field private functions table<string, table<string, string>>
+--- @field private buildAttributes table<string, table<string, string[]>>
 local PipelineMeshShaderConfig = Object()
 
 --- @param definition RatScratch.Pipeline.PipelineMeshShaderDefinition
---- @param bufferRoles table<string, boolean>
-function PipelineMeshShaderConfig:new(definition, bufferRoles)
+--- @param attributesByRole table<string, table<string, boolean>>
+function PipelineMeshShaderConfig:new(definition, attributesByRole)
 	self.outputs, self.outputsByName =
 		PipelineMeshShaderConfig._validateOutputs(definition.outputs)
 
@@ -27,11 +28,12 @@ function PipelineMeshShaderConfig:new(definition, bufferRoles)
 		self.outputsByName
 	)
 
-	self.functions = PipelineMeshShaderConfig._validateFunctions(
-		definition.functions,
-		self.outputsByName,
-		bufferRoles
-	)
+	self.functions, self.buildAttributes =
+		PipelineMeshShaderConfig._validateFunctions(
+			definition.functions,
+			self.outputsByName,
+			attributesByRole
+		)
 end
 
 --- @private
@@ -229,12 +231,12 @@ end
 --- @private
 --- @param functionsDefinition RatScratch.Pipeline.MeshShaderFunctionDefinition[]
 --- @param outputsByName table<string, boolean>
---- @param bufferRoles table<string, boolean>
---- @return table<string, table<string, string>>
+--- @param attributesByRole table<string, table<string, boolean>>
+--- @return table<string, table<string, string>>, table<string, table<string, string[]>>
 function PipelineMeshShaderConfig._validateFunctions(
 	functionsDefinition,
 	outputsByName,
-	bufferRoles
+	attributesByRole
 )
 	assert(
 		type(functionsDefinition) == "table",
@@ -242,6 +244,7 @@ function PipelineMeshShaderConfig._validateFunctions(
 	)
 
 	local functions = {}
+	local buildAttributes = {}
 
 	for index, functionDefinition in ipairs(functionsDefinition) do
 		assert(
@@ -257,8 +260,9 @@ function PipelineMeshShaderConfig._validateFunctions(
 			index
 		)
 
+		local roleAttributes = attributesByRole[role]
 		assert(
-			bufferRoles[role],
+			roleAttributes,
 			"mesh shader build function entry %d declares undeclared buffer role %s",
 			index,
 			role
@@ -285,6 +289,13 @@ function PipelineMeshShaderConfig._validateFunctions(
 			index
 		)
 
+		local attributes = PipelineMeshShaderConfig._validateFunctionAttributes(
+			functionDefinition.attributes,
+			index,
+			role,
+			roleAttributes
+		)
+
 		local roleFunctions = functions[role]
 		if not roleFunctions then
 			roleFunctions = {}
@@ -299,9 +310,74 @@ function PipelineMeshShaderConfig._validateFunctions(
 		)
 
 		roleFunctions[output] = source
+
+		local roleBuildAttributes = buildAttributes[role]
+		if not roleBuildAttributes then
+			roleBuildAttributes = {}
+			buildAttributes[role] = roleBuildAttributes
+		end
+
+		roleBuildAttributes[output] = attributes
 	end
 
-	return functions
+	return functions, buildAttributes
+end
+
+--- @private
+--- @param attributesDefinition any
+--- @param index integer
+--- @param role string
+--- @param roleAttributes table<string, boolean>
+--- @return string[]
+function PipelineMeshShaderConfig._validateFunctionAttributes(
+	attributesDefinition,
+	index,
+	role,
+	roleAttributes
+)
+	assert(
+		type(attributesDefinition) == "table",
+		"mesh shader build function entry %d must declare attributes",
+		index
+	)
+
+	assert(
+		#attributesDefinition > 0,
+		"mesh shader build function entry %d must declare at least one attribute",
+		index
+	)
+
+	local attributes = {}
+	local attributesByName = {}
+
+	for attributeIndex, attribute in ipairs(attributesDefinition) do
+		assert(
+			type(attribute) == "string",
+			"mesh shader build function entry %d attribute %d must be a string",
+			index,
+			attributeIndex
+		)
+
+		assert(
+			roleAttributes[attribute],
+			"mesh shader build function entry %d declares attribute %s not mapped by any %s vertex buffer",
+			index,
+			attribute,
+			role
+		)
+
+		assert(
+			not attributesByName[attribute],
+			"mesh shader build function entry %d declares attribute %s more than once",
+			index,
+			attribute
+		)
+		attributesByName[attribute] = true
+
+		table.insert(attributes, attribute)
+	end
+
+	return attributes
 end
 
 --- @return integer
@@ -341,6 +417,25 @@ end
 function PipelineMeshShaderConfig:getBuildFunction(role, output)
 	local roleFunctions = self.functions[role]
 	return roleFunctions and roleFunctions[output] or nil
+end
+
+--- @param role string
+--- @param output string
+--- @return integer
+function PipelineMeshShaderConfig:getBuildAttributeCount(role, output)
+	local roleBuildAttributes = self.buildAttributes[role]
+	local attributes = roleBuildAttributes and roleBuildAttributes[output]
+	return attributes and #attributes or 0
+end
+
+--- @param role string
+--- @param output string
+--- @param index integer
+--- @return string?
+function PipelineMeshShaderConfig:getBuildAttribute(role, output, index)
+	local roleBuildAttributes = self.buildAttributes[role]
+	local attributes = roleBuildAttributes and roleBuildAttributes[output]
+	return attributes and attributes[index] or nil
 end
 
 --- @param output string
