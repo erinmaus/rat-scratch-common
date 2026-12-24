@@ -150,6 +150,12 @@ function Common.nextPowerOfTwo(value)
 	return value + 1
 end
 
+--- @param value integer
+--- @return boolean
+function Common.isPowerOfTwo(value)
+	return value >= 1 and bit.band(value, value - 1) == 0
+end
+
 function Common.nextMultiple(value, base)
 	return value + (base - (value % base)) % base
 end
