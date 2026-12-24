@@ -1,3 +1,4 @@
+#include "@Pipeline/Common/Sentinel.common.glsl"
 #include "@Pipeline/Common/Buffers/Textures.common.glsl"
 #include "@Pipeline/Common/Types/Textures.common.glsl"
 
@@ -6,6 +7,11 @@
 vec4 ratDirectSampleTextureGrad(sampler2DArray atlasTexture, uint textureIndex, vec2 textureCoordinate,
 								vec2 textureCoordinatesGradientX, vec2 textureCoordinatesGradientY)
 {
+	if (textureIndex == RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		return vec4(1.0);
+	}
+
 	RatScratchPipelineTexture textureAtlasInfo = rat_Textures[textureIndex];
 	vec2 wrappedTextureCoordinate = textureCoordinate - floor(textureCoordinate);
 	vec2 atlasTextureCoordinate = wrappedTextureCoordinate * textureAtlasInfo.size + textureAtlasInfo.position;
@@ -18,6 +24,11 @@ vec4 ratDirectSampleTextureGrad(sampler2DArray atlasTexture, uint textureIndex, 
 
 vec4 ratDirectSampleTextureLod(sampler2DArray atlasTexture, uint textureIndex, vec2 textureCoordinate, float lod)
 {
+	if (textureIndex == RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		return vec4(1.0);
+	}
+
 	RatScratchPipelineTexture textureAtlasInfo = rat_Textures[textureIndex];
 	vec2 wrappedTextureCoordinate = textureCoordinate - floor(textureCoordinate);
 	vec2 atlasTextureCoordinate = wrappedTextureCoordinate * textureAtlasInfo.size + textureAtlasInfo.position;
@@ -29,6 +40,11 @@ vec4 ratDirectSampleTextureLod(sampler2DArray atlasTexture, uint textureIndex, v
 
 vec4 ratDirectSampleTexture(sampler2DArray atlasTexture, uint textureIndex, vec2 textureCoordinate)
 {
+	if (textureIndex == RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		return vec4(1.0);
+	}
+
 	RatScratchPipelineTexture textureAtlasInfo = rat_Textures[textureIndex];
 	vec2 wrappedTextureCoordinate = textureCoordinate - floor(textureCoordinate);
 	vec2 atlasTextureCoordinate = wrappedTextureCoordinate * textureAtlasInfo.size + textureAtlasInfo.position;
@@ -48,12 +64,22 @@ vec4 ratSampleLinearTexture(uint textureIndex, vec2 textureCoordinate)
 
 vec3 ratSampleNormalTexture(uint textureIndex, vec2 textureCoordinate)
 {
+	if (textureIndex == RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		return vec3(0.0, 0.0, 1.0);
+	}
+
 	vec4 textureSample = ratSampleLinearTexture(textureIndex, textureCoordinate);
 	return textureSample.xyz * vec3(2.0) - vec3(1.0);
 }
 
 float ratSampleOcclusionTexture(uint textureIndex, vec2 textureCoordinate)
 {
+	if (textureIndex == RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		return 1.0;
+	}
+
 	return ratSampleLinearTexture(textureIndex, textureCoordinate).r;
 }
 
@@ -78,6 +104,11 @@ vec4 ratSampleLinearTexture(uint textureIndex, vec2 textureCoordinate, vec2 text
 vec3 ratSampleNormalTexture(uint textureIndex, vec2 textureCoordinate, vec2 textureCoordinatesGradientX,
 							vec2 textureCoordinatesGradientY)
 {
+	if (textureIndex == RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		return vec3(0.0, 0.0, 1.0);
+	}
+
 	vec4 textureSample = ratSampleLinearTexture(textureIndex, textureCoordinate, textureCoordinatesGradientX,
 												textureCoordinatesGradientY);
 	return textureSample.xyz * vec3(2.0) - vec3(1.0);
@@ -86,6 +117,11 @@ vec3 ratSampleNormalTexture(uint textureIndex, vec2 textureCoordinate, vec2 text
 float ratSampleOcclusionTexture(uint textureIndex, vec2 textureCoordinate, vec2 textureCoordinatesGradientX,
 								vec2 textureCoordinatesGradientY)
 {
+	if (textureIndex == RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		return 1.0;
+	}
+
 	return ratSampleLinearTexture(textureIndex, textureCoordinate, textureCoordinatesGradientX,
 								  textureCoordinatesGradientY)
 		.r;
@@ -103,12 +139,22 @@ vec4 ratSampleLinearTextureLod(uint textureIndex, vec2 textureCoordinate, float 
 
 vec3 ratSampleNormalTextureLod(uint textureIndex, vec2 textureCoordinate, float lod)
 {
+	if (textureIndex == RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		return vec3(0.0, 0.0, 1.0);
+	}
+
 	vec4 textureSample = ratSampleLinearTextureLod(textureIndex, textureCoordinate, lod);
 	return textureSample.xyz * vec3(2.0) - vec3(1.0);
 }
 
 float ratSampleOcclusionTextureLod(uint textureIndex, vec2 textureCoordinate, float lod)
 {
+	if (textureIndex == RAT_SCRATCH_PIPELINE_SENTINEL)
+	{
+		return 1.0;
+	}
+
 	return ratSampleLinearTextureLod(textureIndex, textureCoordinate, lod).r;
 }
 
