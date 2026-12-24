@@ -21,6 +21,8 @@ CullResult.SORT_CLUSTER_FORMAT = {
 }
 
 CullResult.DEFAULT_DRAW_PADDING = 16
+CullResult.DRAW_INDEX_BIT_COUNT = 24
+CullResult.MAX_DRAW_CAPACITY = 2 ^ CullResult.DRAW_INDEX_BIT_COUNT
 
 --- @param camerasBuffer RatScratch.Pipeline.CameraBuffer
 function CullResult:new(camerasBuffer)
@@ -84,7 +86,10 @@ end
 --- @param drawCount integer
 function CullResult:reserveDraws(drawCount)
 	local cameraCount = self.camerasBuffer:getActiveCameraCount()
-	local count = drawCount * cameraCount * CullResult.DEFAULT_DRAW_PADDING
+	local count = math.min(
+		drawCount * cameraCount * CullResult.DEFAULT_DRAW_PADDING,
+		CullResult.MAX_DRAW_CAPACITY
+	)
 
 	if
 		not self.inputDrawsBuffer
