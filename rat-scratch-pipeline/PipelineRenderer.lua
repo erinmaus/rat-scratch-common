@@ -525,6 +525,7 @@ function PipelineRenderer:_prepareSort(qualityPreset, scene, result)
 	local shader = self.prepareDepthSortShader:get()
 	self:_bindWorldUniforms(shader, qualityPreset)
 	self:_bindSceneUniforms(shader, scene, qualityPreset)
+	result:getCamerasBuffer():bind(shader)
 
 	if shader:hasUniform("rat_DepthSign") then
 		shader:send("rat_DepthSign", result:getSign())

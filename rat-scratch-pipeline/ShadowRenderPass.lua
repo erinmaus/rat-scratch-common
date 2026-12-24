@@ -1,8 +1,10 @@
 local Object = require("rat-scratch-common").Object
+local assert = require("rat-scratch-common").Debug.assert
 local DoubleBufferResult = require("rat-scratch-pipeline.DoubleBufferResult")
-local LightPipeline = require("rat-scratch-pipeline.LightPipeline")
+local DrawBin = require("rat-scratch-pipeline.DrawBin")
 local RenderBuffer = require("rat-scratch-pipeline.RenderBuffer")
 local RenderPass = require("rat-scratch-pipeline.RenderPass")
+local SortedCullResult = require("rat-scratch-pipeline.SortedCullResult")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local Table = require("rat-scratch-common").Table
 local MaterialPipeline = require("rat-scratch-pipeline.MaterialPipeline")
@@ -14,6 +16,9 @@ local PostProcess = require("rat-scratch-pipeline.PostProcess")
 --- @field private shadowAtlasData number[]
 --- @field private shadowAtlasBuffer love.GraphicsBuffer
 --- @field private cullResult RatScratch.Pipeline.CullResult
+--- @field private opaqueResult RatScratch.Pipeline.SortedCullResult
+--- @field private maskResult RatScratch.Pipeline.SortedCullResult
+--- @field private drawBin RatScratch.Pipeline.DrawBin
 --- @field private blurDoubleBufferResult RatScratch.Pipeline.DoubleBufferResult
 --- @field private blurShaderResource RatScratch.Resource.Resource<love.Shader>
 --- @overload fun(): RatScratch.Pipeline.ShadowRenderPass
@@ -38,7 +43,14 @@ ShadowRenderPass.SHADOW_TEXTURE_ATLAS_FORMAT_INSTANCE =
 function ShadowRenderPass:attached()
 	RenderPass.attached(self)
 
-	local lightPipeline = self:getScene():getPipeline(LightPipeline)
+	assert(
+		self.cullResult,
+		"expected cull result to be set before being attached"
+	)
+	assert(
+		self.opaqueResult and self.maskResult,
+		"expected opaque and mask results to be set before being attached"
+	)
 
 	self.shadowAtlasRenderBuffer = RenderBuffer(
 		ShadowRenderPass.SHADOW_ATLAS_COLOR_CANVAS_FORMATS,
@@ -46,7 +58,7 @@ function ShadowRenderPass:attached()
 	)
 	self.shadowAtlasOtherRenderBuffer =
 		RenderBuffer(ShadowRenderPass.SHADOW_ATLAS_COLOR_CANVAS_FORMATS)
-	self.cullResult = lightPipeline:newCullResult()
+	self.drawBin = DrawBin()
 	self.blurDoubleBufferResult = DoubleBufferResult(
 		self.shadowAtlasRenderBuffer,
 		self.shadowAtlasOtherRenderBuffer,
@@ -117,6 +129,50 @@ function ShadowRenderPass:getCullResult()
 	return self.cullResult
 end
 
+--- @param value RatScratch.Pipeline.CullResult
+function ShadowRenderPass:setCullResult(value)
+	assert(value, "cull result must not be nil")
+	assert(
+		not self.cullResult,
+		"cull result already set; cannot change once set"
+	)
+	self.cullResult = value
+end
+
+--- @return RatScratch.Pipeline.SortedCullResult
+function ShadowRenderPass:getOpaqueResult()
+	return self.opaqueResult
+end
+
+--- @return RatScratch.Pipeline.SortedCullResult
+function ShadowRenderPass:getMaskResult()
+	return self.maskResult
+end
+
+--- @param value RatScratch.Pipeline.SortedCullResult
+function ShadowRenderPass:setOpaqueResult(value)
+	assert(value, "opaque result must not be nil")
+	assert(
+		not self.opaqueResult,
+		"opaque result already set; cannot change once set"
+	)
+	self.opaqueResult = value
+end
+
+--- @param value RatScratch.Pipeline.SortedCullResult
+function ShadowRenderPass:setMaskResult(value)
+	assert(value, "mask result must not be nil")
+	assert(
+		not self.maskResult,
+		"mask result already set; cannot change once set"
+	)
+	assert(
+		value:getSortMode() == SortedCullResult.SORT_MODE_MATERIAL_DEPTH,
+		"mask result must use SORT_MODE_MATERIAL_DEPTH"
+	)
+	self.maskResult = value
+end
+
 function ShadowRenderPass:getShadowResult()
 	return self.blurDoubleBufferResult
 end
@@ -153,11 +209,11 @@ end
 --- @private
 --- @param drawShader love.Shader
 --- @param pipelineRenderer RatScratch.Pipeline.PipelineRenderer
-function ShadowRenderPass:_drawShadows(drawShader, pipelineRenderer)
+function ShadowRenderPass:_drawShadowsOpaque(drawShader, pipelineRenderer)
 	pipelineRenderer:bind(drawShader, self)
 
 	if drawShader:hasUniform("rat_DrawsBuffer") then
-		drawShader:send("rat_DrawsBuffer", self.cullResult:getDrawsBuffer())
+		drawShader:send("rat_DrawsBuffer", self.opaqueResult:getDrawsBuffer())
 	end
 
 	if drawShader:hasUniform("rat_CamerasBuffer") then
@@ -170,6 +226,7 @@ function ShadowRenderPass:_drawShadows(drawShader, pipelineRenderer)
 	love.graphics.push("all")
 	do
 		love.graphics.setBlendState("add", "one", "zero")
+		love.graphics.setDepthMode("lequal", true)
 		love.graphics.setShader(drawShader)
 
 		self:getSourceRenderBuffer():bind()
@@ -177,8 +234,71 @@ function ShadowRenderPass:_drawShadows(drawShader, pipelineRenderer)
 
 		love.graphics.drawFromShaderIndirect(
 			"triangles",
-			self.cullResult:getIndirectDrawBuffer()
+			self.opaqueResult:getIndirectDrawBuffer()
 		)
+	end
+	love.graphics.pop()
+end
+
+--- @private
+--- @param pipelineRenderer RatScratch.Pipeline.PipelineRenderer
+--- @param materialPipeline RatScratch.Pipeline.MaterialPipeline
+--- @param qualityPreset string
+--- @param materialCount integer
+function ShadowRenderPass:_drawShadowsMask(
+	pipelineRenderer,
+	materialPipeline,
+	qualityPreset,
+	materialCount
+)
+	local commandsBuffer = self.drawBin:getCommandsBuffer()
+	local drawsBuffer = self.maskResult:getDrawsBuffer()
+
+	love.graphics.push("all")
+	do
+		love.graphics.setBlendState("add", "one", "zero")
+		love.graphics.setDepthMode("lequal", true)
+		self:getSourceRenderBuffer():bind()
+
+		for materialIndex = 1, materialCount do
+			local material = materialPipeline:getMaterialByIndex(materialIndex)
+
+			if materialPipeline:getIsMaskParent(material) then
+				local shaderResource = materialPipeline:getShader(
+					qualityPreset,
+					"shadow",
+					"mask",
+					materialIndex
+				)
+
+				if shaderResource ~= MaterialPipeline.DUMMY_SHADER_RESOURCE then
+					local shader = shaderResource:get()
+
+					pipelineRenderer:bind(shader, self)
+
+					if shader:hasUniform("rat_CamerasBuffer") then
+						shader:send(
+							"rat_CamerasBuffer",
+							self.cullResult
+								:getCamerasBuffer()
+								:getCameraBuffer()
+								:getBuffer()
+						)
+					end
+
+					if shader:hasUniform("rat_DrawsBuffer") then
+						shader:send("rat_DrawsBuffer", drawsBuffer)
+					end
+
+					love.graphics.setShader(shader)
+					love.graphics.drawFromShaderIndirect(
+						"triangles",
+						commandsBuffer,
+						materialIndex
+					)
+				end
+			end
+		end
 	end
 	love.graphics.pop()
 end
@@ -237,11 +357,14 @@ end
 
 --- @param pipelineRenderer RatScratch.Pipeline.PipelineRenderer
 function ShadowRenderPass:draw(pipelineRenderer)
-	local material = self:getWorld():getPipeline(MaterialPipeline)
-	local drawShaderResource =
-		material:getShader(self:getQualityPreset(), "shadow", "opaque", "draw")
+	local qualityPreset = self:getQualityPreset()
+	local materialPipeline = self:getWorld():getPipeline(MaterialPipeline)
+	local materialCount = materialPipeline:getMaterialCount()
 
-	if not drawShaderResource:getIsReady() then
+	if
+		materialPipeline:getIsPending(qualityPreset, "shadow", "opaque")
+		or materialPipeline:getIsPending(qualityPreset, "shadow", "mask")
+	then
 		return
 	end
 
@@ -249,8 +372,33 @@ function ShadowRenderPass:draw(pipelineRenderer)
 		return
 	end
 
-	local drawShader = drawShaderResource:get()
-	self:_drawShadows(drawShader, pipelineRenderer)
+	local triangleCount = self:getPipelineRuntime()
+		:getConfig()
+		:getMeshletFormat()
+		:getTriangleCount()
+	self.drawBin:reserve(materialCount, triangleCount)
+
+	local opaqueShader = materialPipeline
+		:getShader(qualityPreset, "shadow", "opaque", "draw")
+		:get()
+	self:_drawShadowsOpaque(opaqueShader, pipelineRenderer)
+
+	if
+		not self.drawBin:update(
+			pipelineRenderer,
+			qualityPreset,
+			self.maskResult
+		)
+	then
+		return
+	end
+
+	self:_drawShadowsMask(
+		pipelineRenderer,
+		materialPipeline,
+		qualityPreset,
+		materialCount
+	)
 	self:_blurShadows()
 end
 

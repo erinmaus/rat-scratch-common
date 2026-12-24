@@ -222,7 +222,23 @@ function demo.load()
 	demo.directionalLight = directionalLight
 	demo.pointLights = pointLights
 	demo.cullResult = scene:newCullResult()
+	local shadowCullResult = scene:getPipeline(LightPipeline):newCullResult()
 	demo.shadowRenderPass = ShadowRenderPass()
+	demo.shadowRenderPass:setCullResult(shadowCullResult)
+	demo.shadowFilteredCullResult = FilteredCullResult(shadowCullResult)
+	demo.shadowOpaqueSortedCullResult = SortedCullResult(
+		demo.shadowFilteredCullResult,
+		FilteredCullResult.OPAQUE_PASS_INDIRECT_BUFFER_INDEX,
+		SortedCullResult.SORT_SIGN_OPAQUE
+	)
+	demo.shadowMaskSortedCullResult = SortedCullResult(
+		demo.shadowFilteredCullResult,
+		FilteredCullResult.MASK_PASS_INDIRECT_BUFFER_INDEX,
+		SortedCullResult.SORT_SIGN_MASK,
+		SortedCullResult.SORT_MODE_MATERIAL_DEPTH
+	)
+	demo.shadowRenderPass:setOpaqueResult(demo.shadowOpaqueSortedCullResult)
+	demo.shadowRenderPass:setMaskResult(demo.shadowMaskSortedCullResult)
 	demo.shadowRenderPass:attach(
 		demo.runtime:getDefaultQualityPreset(),
 		demo.world,
@@ -655,6 +671,21 @@ function demo.draw()
 		demo.runtime:getDefaultQualityPreset(),
 		demo.scene,
 		demo.shadowRenderPass:getCullResult()
+	)
+	demo.renderer:filter(
+		demo.runtime:getDefaultQualityPreset(),
+		demo.scene,
+		demo.shadowFilteredCullResult
+	)
+	demo.renderer:sort(
+		demo.runtime:getDefaultQualityPreset(),
+		demo.scene,
+		demo.shadowOpaqueSortedCullResult
+	)
+	demo.renderer:sort(
+		demo.runtime:getDefaultQualityPreset(),
+		demo.scene,
+		demo.shadowMaskSortedCullResult
 	)
 	demo.renderer:draw(demo.shadowRenderPass)
 

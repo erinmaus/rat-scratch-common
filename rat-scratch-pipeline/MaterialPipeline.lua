@@ -2701,34 +2701,6 @@ function MaterialPipeline:_rebuildDepthShaders(
 	}
 end
 
-local SHADOW_PATHS_BY_TECHNIQUE = {
-	opaque = "@Pipeline/Base/Shadow/Technique/Opaque.frag.glsl",
-	mask = "@Pipeline/Base/Shadow/Technique/Mask.frag.glsl",
-}
-
---- @private
---- @param qualityPreset string
---- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
---- @param virtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>
---- @param technique RatScratch.Pipeline.MaterialPipeline.ShaderTechnique
-function MaterialPipeline:_rebuildShadowDepthShaders(
-	qualityPreset,
-	baseConfig,
-	virtualPaths,
-	technique
-)
-	local config = self:_generateRasterShaderConfig(baseConfig, virtualPaths)
-
-	return {
-		draw = self:getPipelineRuntime():loadShader(
-			SHADOW_PATHS_BY_TECHNIQUE[technique],
-			"@Pipeline/Base/Vertex/Vertex.vert.glsl",
-			qualityPreset,
-			config
-		),
-	}
-end
-
 local OPAQUE_VERTEX_PATH = "@Pipeline/Base/Depth/Opaque/Vertex.vert.glsl"
 
 local VISIBILITY_OPAQUE_PATHS = {
@@ -2736,10 +2708,18 @@ local VISIBILITY_OPAQUE_PATHS = {
 	vertex = OPAQUE_VERTEX_PATH,
 }
 
+local SHADOW_OPAQUE_PATHS = {
+	fragment = "@Pipeline/Base/Shadow/Opaque/Fragment.frag.glsl",
+	vertex = OPAQUE_VERTEX_PATH,
+}
+
 local MASK_VERTEX_PATH = "@Pipeline/Base/Depth/Mask/Vertex.vert.glsl"
 
 local VISIBILITY_MASK_FRAGMENT_PATH =
 	"@Pipeline/Base/Visibility/Mask/Fragment.frag.glsl"
+
+local SHADOW_MASK_FRAGMENT_PATH =
+	"@Pipeline/Base/Shadow/Mask/Fragment.frag.glsl"
 
 --- @private
 --- @param qualityPreset string
@@ -2771,6 +2751,35 @@ function MaterialPipeline:_rebuildVisibilityOpaqueShader(
 	return self:getPipelineRuntime():loadShader(
 		VISIBILITY_OPAQUE_PATHS.fragment,
 		VISIBILITY_OPAQUE_PATHS.vertex,
+		qualityPreset,
+		config
+	)
+end
+
+--- @private
+--- @param qualityPreset string
+--- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @return RatScratch.Resource.Resource<love.Shader>
+function MaterialPipeline:_rebuildShadowOpaqueShader(qualityPreset, baseConfig)
+	local variantPath =
+		self:_getVertexVariantPath(MaterialPipeline.VERTEX_VARIANT_KIND_OPAQUE)
+	local virtualPaths = self:_resolveScopedVirtualPaths(
+		{ [variantPath] = true },
+		nil,
+		self.virtualShaders.shadow
+	)
+
+	assert(virtualPaths, "virtual shader pool is not ready for opaque shadow")
+
+	local config = self:_generateRasterShaderConfig(
+		baseConfig,
+		virtualPaths,
+		self:_generateOpaqueShaderVariables()
+	)
+
+	return self:getPipelineRuntime():loadShader(
+		SHADOW_OPAQUE_PATHS.fragment,
+		SHADOW_OPAQUE_PATHS.vertex,
 		qualityPreset,
 		config
 	)
@@ -2963,18 +2972,16 @@ function MaterialPipeline:_rebuildShaders(qualityPreset, baseConfig)
 			),
 		},
 		shadow = {
-			opaque = self:_rebuildShadowDepthShaders(
+			opaque = {
+				draw = self:_rebuildShadowOpaqueShader(
+					qualityPreset,
+					baseConfig
+				),
+			},
+			mask = self:_rebuildMaskShaders(
 				qualityPreset,
 				baseConfig,
-				depthVirtualPaths,
-				"opaque"
-			),
-
-			mask = self:_rebuildShadowDepthShaders(
-				qualityPreset,
-				baseConfig,
-				depthVirtualPaths,
-				"mask"
+				SHADOW_MASK_FRAGMENT_PATH
 			),
 		},
 		visibility = {
@@ -3085,10 +3092,13 @@ function MaterialPipeline:_buildVirtualShaders()
 	local forwardShaders = Table.cloneHash(materialShaders)
 	local depthShaders = Table.cloneHash(materialShaders)
 	local visibilityShaders = Table.cloneHash(materialShaders)
+	local shadowShaders = Table.cloneHash(materialShaders)
 	local maskShaders = {}
 	visibilityShaders[MaterialPipeline.APPLY_LIGHTS_VIRTUAL_PATH] = nil
+	shadowShaders[MaterialPipeline.APPLY_LIGHTS_VIRTUAL_PATH] = nil
 	for filename, shaderFragmentResource in pairs(visibilityVertexVariants) do
 		visibilityShaders[filename] = shaderFragmentResource
+		shadowShaders[filename] = shaderFragmentResource
 		maskShaders[filename] = shaderFragmentResource
 	end
 	for filename, shaderFragmentResource in pairs(maskTemplateShaders) do
@@ -3108,6 +3118,7 @@ function MaterialPipeline:_buildVirtualShaders()
 		forward = forwardShaders,
 		depth = depthShaders,
 		visibility = visibilityShaders,
+		shadow = shadowShaders,
 		mask = maskShaders,
 		shade = shadeShaders,
 	}
