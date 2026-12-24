@@ -4,11 +4,12 @@
 #include "@Pipeline/Common/Buffers/Materials.common.glsl"
 #include "@Pipeline/Common/Pack.common.glsl"
 #include "@Pipeline/Common/Types/Fragment.common.glsl"
+#include "@Pipeline/Common/Visibility.common.glsl"
 
 #include "@Generated/PropertySchemas/Material.common.glsl"
 #include "@Generated/Pipeline/Material/Fragment.common.glsl"
 
-layout(location = 0) out uvec2 rat_Visibility;
+layout(location = 0) out uint rat_Visibility;
 
 in flat uint rat_DrawIndex;
 in flat uint rat_TriangleIndex;
@@ -33,5 +34,5 @@ void pixelmain()
 	}
 #endif
 
-	rat_Visibility = uvec2(rat_DrawIndex, rat_TriangleIndex);
+	rat_Visibility = ratPackVisibility(rat_DrawIndex, rat_TriangleIndex);
 }

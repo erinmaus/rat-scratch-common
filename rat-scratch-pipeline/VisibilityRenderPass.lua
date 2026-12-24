@@ -14,7 +14,7 @@ local RenderPass = require("rat-scratch-pipeline.RenderPass")
 --- @overload fun(): RatScratch.Pipeline.VisibilityRenderPass
 local VisibilityRenderPass = Object(RenderPass)
 
-VisibilityRenderPass.RENDER_BUFFER_FORMAT = { "rg32ui" }
+VisibilityRenderPass.RENDER_BUFFER_FORMAT = { "r32ui" }
 
 VisibilityRenderPass.RENDER_BUFFER_DEPTH_FORMAT = "depth32f"
 

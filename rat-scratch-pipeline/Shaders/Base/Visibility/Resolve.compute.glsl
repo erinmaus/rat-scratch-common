@@ -6,13 +6,14 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "@Pipeline/Common/Buffers/Materials.common.glsl"
 #include "@Pipeline/Bin/Types.common.glsl"
 #include "@Pipeline/Common/Sentinel.common.glsl"
+#include "@Pipeline/Common/Visibility.common.glsl"
 
 restrict readonly buffer rat_DrawsBuffer
 {
 	RatScratchPipelineDraw rat_Draws[];
 };
 
-layout(rg32ui) restrict readonly uniform uimage2DArray rat_Visibility;
+layout(r32ui) restrict readonly uniform uimage2DArray rat_Visibility;
 
 layout(rg32ui) restrict writeonly uniform uimage2DArray rat_GBufferBuiltin;
 
@@ -39,21 +40,21 @@ void computemain()
 
 	bool valid = pixel.x < rat_ScreenSize.x && pixel.y < rat_ScreenSize.y && pixel.z < rat_CameraCount;
 
-	uvec2 visibility = uvec2(RAT_SCRATCH_PIPELINE_SENTINEL, 0u);
+	uint visibility = RAT_SCRATCH_PIPELINE_SENTINEL;
 
 	if (valid)
 	{
-		visibility = imageLoad(rat_Visibility, pixel).xy;
+		visibility = imageLoad(rat_Visibility, pixel).x;
 	}
 
-	bool covered = valid && visibility.x != RAT_SCRATCH_PIPELINE_SENTINEL;
+	bool covered = valid && visibility != RAT_SCRATCH_PIPELINE_SENTINEL;
 
 	uint materialKey = RAT_SCRATCH_PIPELINE_SENTINEL;
 	uint lightModelKey = RAT_SCRATCH_PIPELINE_SENTINEL;
 
 	if (covered)
 	{
-		RatScratchPipelineDraw draw = rat_Draws[visibility.x];
+		RatScratchPipelineDraw draw = rat_Draws[ratUnpackVisibilityDrawIndex(visibility)];
 		RatScratchPipelineMeshInstance meshInstance = rat_MeshInstances[draw.meshInstanceIndex];
 
 		uint materialInstanceIndex = meshInstance.materialInstanceIndex;

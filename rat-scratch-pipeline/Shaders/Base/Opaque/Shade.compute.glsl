@@ -6,6 +6,7 @@ layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 #include "@Pipeline/Common/Pack.common.glsl"
 #include "@Pipeline/Common/Index.common.glsl"
 #include "@Pipeline/Common/Sentinel.common.glsl"
+#include "@Pipeline/Common/Visibility.common.glsl"
 #include "@Pipeline/Common/Types/Draw.common.glsl"
 #include "@Pipeline/Common/Buffers/Draw.common.glsl"
 #include "@Pipeline/Common/Buffers/Materials.common.glsl"
@@ -43,7 +44,7 @@ restrict readonly buffer rat_ObjectInstanceBoneTransformsBuffer
 	mat4 rat_ObjectInstanceBoneTransforms[];
 };
 
-layout(rg32ui) restrict readonly uniform uimage2DArray rat_Visibility;
+layout(r32ui) restrict readonly uniform uimage2DArray rat_Visibility;
 
 uniform uvec2 rat_ScreenSize;
 uniform uint rat_CameraCount;
@@ -87,16 +88,16 @@ void computemain()
 	uint pixelIndex = rat_MaterialPixelIndices[entryBase + entryIndex];
 	ivec3 pixel = ivec3(indexToCoordinate(pixelIndex, uvec3(rat_ScreenSize.x, rat_ScreenSize.y, rat_CameraCount)));
 
-	uvec2 visibility = imageLoad(rat_Visibility, pixel).xy;
+	uint visibility = imageLoad(rat_Visibility, pixel).x;
 
-	if (visibility.x == RAT_SCRATCH_PIPELINE_SENTINEL)
+	if (visibility == RAT_SCRATCH_PIPELINE_SENTINEL)
 	{
 		return;
 	}
 
-	RatScratchPipelineDraw draw = rat_Draws[visibility.x];
+	RatScratchPipelineDraw draw = rat_Draws[ratUnpackVisibilityDrawIndex(visibility)];
 	RatScratchPipelineCamera camera = rat_Cameras[pixel.z];
-	uint triangleIndex = visibility.y;
+	uint triangleIndex = ratUnpackVisibilityTriangleIndex(visibility);
 
 	RatScratchPipelineVertex rawVertex1 = ratShadeImplGetRawVertex(draw, triangleIndex * 3u + 0u);
 	RatScratchPipelineVertex rawVertex2 = ratShadeImplGetRawVertex(draw, triangleIndex * 3u + 1u);
