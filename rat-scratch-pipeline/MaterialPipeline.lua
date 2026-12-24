@@ -1762,20 +1762,22 @@ function MaterialPipeline:_verifyParents(material)
 end
 
 --- @private
---- @param a RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @param b RatScratch.Pipeline.Graphics3D.PipelineMaterial
-function MaterialPipeline:_isAParentOfB(a, b)
-	local currentMaterial = self:_resolveMaterialByName(b:getParentName())
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return integer
+function MaterialPipeline:_getMaterialDepth(material)
+	local depth = 0
+	local currentMaterial = material
 	while currentMaterial do
-		if currentMaterial == a then
-			return true
+		local parentName = currentMaterial:getParentName()
+		if not parentName then
+			break
 		end
 
-		currentMaterial =
-			self:_resolveMaterialByName(currentMaterial:getParentName())
+		depth = depth + 1
+		currentMaterial = self:_resolveMaterialByName(parentName)
 	end
 
-	return false
+	return depth
 end
 
 --- @private
@@ -1790,16 +1792,26 @@ function MaterialPipeline:_generateMaterialsShaderVariables()
 		table.insert(sortedMaterials, material)
 	end
 
+	--- @type table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
+	local depthByMaterial = {}
+	for _, material in ipairs(sortedMaterials) do
+		depthByMaterial[material] = self:_getMaterialDepth(material)
+	end
+
 	Table.sort(sortedMaterials, 1, #sortedMaterials, function(a, b)
 		if a == b then
 			return 0
 		end
 
-		if self:_isAParentOfB(a, b) then
+		local aDepth = depthByMaterial[a]
+		local bDepth = depthByMaterial[b]
+		if aDepth < bDepth then
 			return -1
+		elseif aDepth > bDepth then
+			return 1
 		end
 
-		return 1
+		return 0
 	end)
 
 	for _, material in ipairs(sortedMaterials) do
