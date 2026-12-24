@@ -40,6 +40,16 @@ OpaqueBinResult.PIXEL_INDEX_FORMAT = {
 
 OpaqueBinResult.SCAN_BLOCK_SIZE = 256
 
+--- @alias RatScratch.Pipeline.OpaqueBinResult.ScanChainVariables {
+---   chunkWidth: integer,
+---   tailWidth: integer,
+--- }
+
+OpaqueBinResult.DEFAULT_SCAN_CHAIN_VARIABLES = {
+	chunkWidth = 4096,
+	tailWidth = 64,
+}
+
 function OpaqueBinResult:new()
 	self.overflowCapacity = 0
 end

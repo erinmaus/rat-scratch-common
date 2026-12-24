@@ -70,6 +70,7 @@ return {
 	RenderBuffer = require("rat-scratch-pipeline.RenderBuffer"),
 	RenderPass = require("rat-scratch-pipeline.RenderPass"),
 	Resources = require("rat-scratch-pipeline.Resources"),
+	ScanChain = require("rat-scratch-pipeline.ScanChain"),
 	Scene = require("rat-scratch-pipeline.Scene"),
 	ShadowRenderPass = require("rat-scratch-pipeline.ShadowRenderPass"),
 	SortedCullResult = require("rat-scratch-pipeline.SortedCullResult"),
