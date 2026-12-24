@@ -232,6 +232,7 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- @field private sortedLightModelInstanceEntries RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry[]
 --- @field private lightModelInstancesByKey table<RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry, RatScratch.Pipeline.LightModelInstance>
 --- @field private resolvedLightMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial>
+--- @field private resolvedMaskMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial | false>
 --- @field private materialLightModels table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, table<RatScratch.Pipeline.LightModel, true>>
 --- @field private computeShaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderStage, table<integer, RatScratch.Resource.Resource<love.Shader>>>>
 --- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.MaterialPipeline
@@ -301,6 +302,7 @@ function MaterialPipeline:new(pipelines)
 	self.sortedLightModelInstanceEntries = {}
 	self.lightModelInstancesByKey = {}
 	self.resolvedLightMaterials = {}
+	self.resolvedMaskMaterials = {}
 
 	self.computeShaders = {}
 
@@ -625,6 +627,25 @@ function MaterialPipeline:_getOrderedMaterialProperties(material)
 
 	Table.sort(properties, 1, #properties, Text.compare)
 	return properties
+end
+
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial?
+function MaterialPipeline:getResolvedMaskMaterial(material)
+	local resolved = self.resolvedMaskMaterials[material]
+	if resolved ~= nil then
+		return resolved or nil
+	end
+
+	if material:getShader():hasMaskShader() then
+		self.resolvedMaskMaterials[material] = material
+		return material
+	end
+
+	local parent = self:_resolveMaterialByName(material:getParentName())
+	local parentResolved = parent and self:getResolvedMaskMaterial(parent)
+	self.resolvedMaskMaterials[material] = parentResolved or false
+	return parentResolved
 end
 
 --- @private

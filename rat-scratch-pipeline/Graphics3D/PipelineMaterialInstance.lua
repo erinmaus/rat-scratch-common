@@ -236,6 +236,14 @@ end
 
 --- @param value RatScratch.Graphics.Graphics3D.MaterialAlphaMode
 function PipelineMaterialInstance:setAlphaMode(value)
+	if value == "mask" then
+		assert(
+			self.materialPipeline:getResolvedMaskMaterial(self.material),
+			"%s has no mask shader source (own or inherited)",
+			self.material:getName()
+		)
+	end
+
 	self.alphaMode = value
 
 	self.eventSource:process(PipelineMaterialInstanceEvent.fromModify())
