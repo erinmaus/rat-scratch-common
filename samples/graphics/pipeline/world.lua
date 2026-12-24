@@ -261,10 +261,8 @@ function demo.load()
 	)
 
 	demo.visibilityRenderPass = VisibilityRenderPass()
-	demo.visibilityRenderPass:setCullResults(
-		demo.opaqueSortedCullResult,
-		demo.maskSortedCullResult
-	)
+	demo.visibilityRenderPass:setOpaqueResult(demo.opaqueSortedCullResult)
+	demo.visibilityRenderPass:setMaskResult(demo.maskSortedCullResult)
 	demo.visibilityRenderPass:attach(
 		demo.runtime:getDefaultQualityPreset(),
 		demo.world,

@@ -297,18 +297,9 @@ function OpaqueRenderPass:draw(pipelineRenderer)
 	local qualityPreset = self:getQualityPreset()
 	local materialPipeline = self:getWorld():getPipeline(MaterialPipeline)
 
-	local opaqueVisibilityShaderResource = materialPipeline:getShader(
-		qualityPreset,
-		"visibility",
-		"opaque",
-		"draw"
-	)
-	local maskVisibilityShaderResource =
-		materialPipeline:getShader(qualityPreset, "visibility", "mask", "draw")
-
 	if
-		not opaqueVisibilityShaderResource:getIsReady()
-		or not maskVisibilityShaderResource:getIsReady()
+		materialPipeline:getIsPending(qualityPreset, "visibility", "opaque")
+		or materialPipeline:getIsPending(qualityPreset, "visibility", "mask")
 	then
 		return
 	end

@@ -107,6 +107,16 @@ function PipelineRenderer:new(pipelineRuntime)
 		"@Pipeline/Base/Opaque/Light/PrepareIndirect.compute.glsl",
 		pipelineRuntime:getDefaultQualityPreset()
 	)
+
+	self.drawBinCountShader = pipelineRuntime:loadComputeShader(
+		"@Pipeline/Base/DrawBin/Count.compute.glsl",
+		pipelineRuntime:getDefaultQualityPreset()
+	)
+
+	self.drawBinPrepareIndirectShader = pipelineRuntime:loadComputeShader(
+		"@Pipeline/Base/DrawBin/PrepareIndirect.compute.glsl",
+		pipelineRuntime:getDefaultQualityPreset()
+	)
 end
 
 function PipelineRenderer:getWorld()
@@ -954,6 +964,91 @@ function PipelineRenderer:prepareLightIndirect(qualityPreset, result)
 		1,
 		1
 	)
+
+	return true
+end
+
+--- @param qualityPreset string
+--- @param binResult RatScratch.Pipeline.DrawBinResult
+--- @param drawResult RatScratch.Pipeline.SortedCullResult
+--- @return boolean
+function PipelineRenderer:countDrawBin(qualityPreset, binResult, drawResult)
+	if not self.drawBinCountShader:getIsReady() then
+		return false
+	end
+
+	if not self.prepareDepthSortShader:getIsReady() then
+		return false
+	end
+
+	if not self.finishDepthSortShader:getIsReady() then
+		return false
+	end
+
+	local shader = self.drawBinCountShader:get()
+	local countLocalX = shader:getLocalThreadgroupSize()
+	local prepareSortLocalX =
+		self.prepareDepthSortShader:get():getLocalThreadgroupSize()
+	local finishSortLocalX =
+		self.finishDepthSortShader:get():getLocalThreadgroupSize()
+	local minSortLocalX = math.min(prepareSortLocalX, finishSortLocalX)
+
+	assert(
+		countLocalX <= minSortLocalX,
+		"'@Pipeline/Base/DrawBin/Count.compute.glsl' (local size x = %d) exceeds sort dispatch local size x = %d",
+		countLocalX,
+		minSortLocalX
+	)
+
+	self:_bindWorldUniforms(shader, qualityPreset)
+
+	if shader:hasUniform("rat_DrawsBuffer") then
+		shader:send("rat_DrawsBuffer", drawResult:getDrawsBuffer())
+	end
+
+	if shader:hasUniform("rat_IndirectDrawsBuffer") then
+		shader:send(
+			"rat_IndirectDrawsBuffer",
+			drawResult:getIndirectDrawBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_OutputIndirectDrawsBuffer") then
+		shader:send(
+			"rat_OutputIndirectDrawsBuffer",
+			binResult:getCommandsBuffer()
+		)
+	end
+
+	love.graphics.dispatchIndirect(
+		shader,
+		drawResult:getIndirectDispatchBuffer()
+	)
+
+	return true
+end
+
+--- @param binResult RatScratch.Pipeline.DrawBinResult
+--- @return boolean
+function PipelineRenderer:prepareDrawBinIndirect(binResult)
+	if not self.drawBinPrepareIndirectShader:getIsReady() then
+		return false
+	end
+
+	local shader = self.drawBinPrepareIndirectShader:get()
+
+	if shader:hasUniform("rat_OutputIndirectDrawsBuffer") then
+		shader:send(
+			"rat_OutputIndirectDrawsBuffer",
+			binResult:getCommandsBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_DrawBinMaterialCount") then
+		shader:send("rat_DrawBinMaterialCount", binResult:getMaterialCount())
+	end
+
+	love.graphics.dispatchThreadgroups(shader, 1)
 
 	return true
 end
