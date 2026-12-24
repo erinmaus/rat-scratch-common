@@ -18,6 +18,8 @@ local PipelineMaterial =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterial")
 local PipelineMaterialInstance =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialInstance")
+local PipelineMaterialInstanceEvent =
+	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialInstanceEvent")
 local RatScratchModule = require("lib.rat-scratch-module")
 local json = require("lib.json")
 
@@ -55,8 +57,10 @@ local json = require("lib.json")
 --- @field private lightModelsToIndex table<RatScratch.Pipeline.LightModel, integer>
 --- @field private defaultLightModelName string
 --- @field private reservedComponents table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
+--- @field private lightModelByMaterial table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModel>
 --- @field private lightModelInstances RatScratch.Pipeline.LightModelInstance[]
 --- @field private lightModelInstancesByLightModel table<RatScratch.Pipeline.LightModel, table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModelInstance>>
+--- @field private materialLightModels table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, table<RatScratch.Pipeline.LightModel, true>>
 --- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.MaterialPipeline
 local MaterialPipeline = Object(Pipeline)
 
@@ -91,6 +95,9 @@ function MaterialPipeline:new(pipelines)
 		{ shaderstorage = true },
 		MaterialPipeline.DEFAULT_MATERIAL_INSTANCES_COUNT
 	)
+
+	self.lightModelByMaterial = {}
+	self.materialLightModels = {}
 
 	self.lightModelInstances = {}
 	self.lightModelInstancesByLightModel = {}
@@ -195,6 +202,9 @@ function MaterialPipeline:addMaterial(material)
 		)
 	end
 
+	self.lightModelByMaterial[material] = defaultLightModel
+	self:_registerMaterialLightModelPair(material, defaultLightModel)
+
 	local schema = self.propertySchemas:registerSchema(
 		self:_getMaterialSchemaDefinition(material)
 	)
@@ -208,7 +218,7 @@ function MaterialPipeline:addMaterial(material)
 	self.materialsDirty = true
 
 	for _, lightModel in ipairs(self.lightModels) do
-		if lightModel:isMaterialCompatible(material) then
+		if lightModel:isMaterialCompatible(material, self) then
 			self:_registerLightModelInstanceEntryPair(material, lightModel)
 		end
 	end
@@ -241,6 +251,12 @@ function MaterialPipeline:getMaterialByName(name)
 	return self.materialsByName[name]
 end
 
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial?
+function MaterialPipeline:getParentMaterial(material)
+	return self:getMaterialByName(material:getParentName())
+end
+
 --- @param definition RatScratch.Pipeline.LightModelDefinition
 function MaterialPipeline:registerLightModel(definition)
 	local lightModel = LightModel.fromDefinition(definition.model)
@@ -258,7 +274,7 @@ function MaterialPipeline:registerLightModel(definition)
 	self.lightModelInstancesByLightModel[lightModel] = {}
 
 	for _, material in ipairs(self.materialsByIndex) do
-		if lightModel:isMaterialCompatible(material) then
+		if lightModel:isMaterialCompatible(material, self) then
 			self:_registerLightModelInstanceEntryPair(material, lightModel)
 		end
 	end
@@ -352,25 +368,76 @@ function MaterialPipeline:_registerLightModelInstanceEntryPair(
 	self.materialIndexesDirty = true
 end
 
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param lightModel RatScratch.Pipeline.LightModel
+function MaterialPipeline:_registerMaterialLightModelPair(material, lightModel)
+	local lightModels = self.materialLightModels[material]
+
+	if not lightModels then
+		lightModels = {}
+		self.materialLightModels[material] = lightModels
+	end
+
+	if not lightModels[lightModel] then
+		lightModels[lightModel] = true
+		self.virtualShadersDirty = true
+	end
+end
+
 --- @param material string | RatScratch.Pipeline.Graphics3D.PipelineMaterial
-function MaterialPipeline:newMaterialInstance(material)
+--- @param lightModelName? string
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
+function MaterialPipeline:newMaterialInstance(material, lightModelName)
 	material = self.materialsByName[material] or material
 	--- @cast material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 
+	if not self.materials[material] then
+		error(
+			string.format(
+				"material %s not in material pipeline",
+				Object.isType(material) and material:getName() or material
+			)
+		)
+	end
+
+	local lightModel = self:getLightModel(lightModelName)
+
 	assert(
-		self.materials[material],
-		"material %s not in material pipeline",
-		Object.isType(material) and material:getName() or material
+		lightModel:isMaterialCompatible(material, self),
+		"material %s is not compatible with light model '%s'",
+		material:getName(),
+		lightModel:getName()
+	)
+
+	local lightModelInstance = self:getLightModelInstance(material, lightModel)
+
+	assert(
+		lightModelInstance,
+		"no light model instance registered for material '%s' with light model '%s'",
+		material:getName(),
+		lightModel:getName()
 	)
 
 	local propertyInstance =
 		self.propertySchemas:newInstance(material:getName())
 
-	local materialInstance =
-		PipelineMaterialInstance(material, propertyInstance)
+	local materialInstance = PipelineMaterialInstance(
+		self,
+		material,
+		lightModelInstance,
+		propertyInstance
+	)
+	materialInstance:listen(
+		PipelineMaterialInstanceEvent.MODIFY,
+		self._onMaterialInstanceModify,
+		self
+	)
+
 	self.materialInstancesBuffer:register(materialInstance, 1)
 	table.insert(self.materialInstancesByIndex, materialInstance)
 	self:_rebuildMaterialInstanceUniforms(materialInstance)
+	self:_registerMaterialLightModelPair(material, lightModel)
 
 	return materialInstance
 end
@@ -382,6 +449,12 @@ function MaterialPipeline:freeMaterialInstance(materialInstance)
 		"material instance is not in material pipeline"
 	)
 
+	materialInstance:silence(
+		PipelineMaterialInstanceEvent.MODIFY,
+		self._onMaterialInstanceModify,
+		self
+	)
+
 	self.materialInstancesBuffer:unregister(materialInstance)
 
 	local propertyInstance = materialInstance:getPropertyInstance()
@@ -389,6 +462,13 @@ function MaterialPipeline:freeMaterialInstance(materialInstance)
 	self.propertySchemas:removeInstance(propertyInstance)
 
 	Table.remove(self.materialInstancesByIndex, materialInstance)
+end
+
+--- @private
+--- @param event RatScratch.Pipeline.Graphics3D.PipelineMaterialInstanceEvent
+--- @param materialInstance RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
+function MaterialPipeline:_onMaterialInstanceModify(event, materialInstance)
+	self.materialIndexesDirty = true
 end
 
 --- @param materialInstance RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
@@ -1075,6 +1155,10 @@ function MaterialPipeline:_rebuildMaterialInstanceUniforms(materialInstance)
 		propertyIndex = propertyIndex - 1
 	end
 
+	local lightModelInstanceIndex = materialInstance
+		:getLightModelInstance()
+		:getIndex() - 1
+
 	self.materialInstancesBuffer:set(
 		materialInstance,
 		1,
@@ -1082,7 +1166,8 @@ function MaterialPipeline:_rebuildMaterialInstanceUniforms(materialInstance)
 		index - 1,
 		PipelineMaterialInstance.ALPHA_MODE[materialInstance:getAlphaMode()],
 		propertyIndex,
-		propertyCount
+		propertyCount,
+		lightModelInstanceIndex
 	)
 end
 

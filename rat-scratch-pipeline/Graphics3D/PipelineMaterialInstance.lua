@@ -1,5 +1,6 @@
 local Object = require("rat-scratch-common").Object
 local Table = require("rat-scratch-common").Table
+local Text = require("rat-scratch-common").Text
 local assert = require("rat-scratch-common").Debug.assert
 local EventSource = require("rat-scratch-common").EventSource
 local PipelineMaterialInstanceEvent =
@@ -9,11 +10,13 @@ local PropertySchemaEvent =
 local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
 
 --- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance : RatScratch.Common.BaseObject
+--- @field private materialPipeline RatScratch.Pipeline.MaterialPipeline
 --- @field private material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @field private lightModelInstance RatScratch.Pipeline.LightModelInstance
 --- @field private propertyInstance RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance
 --- @field private eventSource RatScratch.Common.EventSource<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private alphaMode RatScratch.Graphics.Graphics3D.MaterialAlphaMode
---- @overload fun(material: RatScratch.Pipeline.Graphics3D.PipelineMaterial, propertyInstance: RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance): RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
+--- @overload fun(materialPipeline: RatScratch.Pipeline.MaterialPipeline, material: RatScratch.Pipeline.Graphics3D.PipelineMaterial, lightModelInstance: RatScratch.Pipeline.LightModelInstance, propertyInstance: RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance): RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
 local PipelineMaterialInstance = Object()
 
 PipelineMaterialInstance.ALPHA_MODE_OPAQUE = 0
@@ -26,9 +29,16 @@ PipelineMaterialInstance.ALPHA_MODE = {
 	mask = PipelineMaterialInstance.ALPHA_MODE_MASK,
 }
 
+--- @param materialPipeline RatScratch.Pipeline.MaterialPipeline
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param lightModelInstance RatScratch.Pipeline.LightModelInstance
 --- @param propertyInstance RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance
-function PipelineMaterialInstance:new(material, propertyInstance)
+function PipelineMaterialInstance:new(
+	materialPipeline,
+	material,
+	lightModelInstance,
+	propertyInstance
+)
 	assert(
 		propertyInstance:getSchema():getName() == material:getName(),
 		"property instance schema '%s' does not match material '%s'",
@@ -36,6 +46,7 @@ function PipelineMaterialInstance:new(material, propertyInstance)
 		material:getName()
 	)
 
+	self.materialPipeline = materialPipeline
 	self.material = material
 	self.propertyInstance = propertyInstance
 	self.alphaMode = "opaque"
@@ -52,6 +63,8 @@ function PipelineMaterialInstance:new(material, propertyInstance)
 	)
 
 	self.eventSource = EventSource(self)
+
+	self:setLightModelInstance(lightModelInstance)
 end
 
 PipelineMaterialInstance.listen, PipelineMaterialInstance.silence =
@@ -59,6 +72,60 @@ PipelineMaterialInstance.listen, PipelineMaterialInstance.silence =
 
 function PipelineMaterialInstance:getMaterial()
 	return self.material
+end
+
+--- @return RatScratch.Pipeline.LightModel
+function PipelineMaterialInstance:getLightModel()
+	return self.lightModelInstance:getLightModel()
+end
+
+--- @return RatScratch.Pipeline.LightModelInstance
+function PipelineMaterialInstance:getLightModelInstance()
+	return self.lightModelInstance
+end
+
+--- @param lightModelInstance RatScratch.Pipeline.LightModelInstance
+function PipelineMaterialInstance:setLightModelInstance(lightModelInstance)
+	assert(
+		self:_setsMatch(lightModelInstance),
+		"material '%s' declared property set does not match light model instance's property set for light model '%s'",
+		self.material:getName(),
+		lightModelInstance:getLightModel():getName()
+	)
+
+	self.lightModelInstance = lightModelInstance
+
+	self.eventSource:process(PipelineMaterialInstanceEvent.fromModify())
+end
+
+do
+	--- @private
+	--- @param lightModelInstance RatScratch.Pipeline.LightModelInstance
+	--- @return boolean
+	function PipelineMaterialInstance:_setsMatch(lightModelInstance)
+		local lightModel = lightModelInstance:getLightModel()
+		local visited = {}
+		local currentMaterial = self.material
+
+		while currentMaterial and not visited[currentMaterial] do
+			visited[currentMaterial] = true
+
+			for index = 1, currentMaterial:getPropertyCount() do
+				if
+					not lightModel:hasProperty(
+						currentMaterial:getProperty(index)
+					)
+				then
+					return false
+				end
+			end
+
+			currentMaterial =
+				self.materialPipeline:getParentMaterial(currentMaterial)
+		end
+
+		return true
+	end
 end
 
 --- @return RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance

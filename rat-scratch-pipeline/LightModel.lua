@@ -99,12 +99,24 @@ function LightModel:hasProperty(key)
 end
 
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param materialPipeline? RatScratch.Pipeline.MaterialPipeline
 --- @return boolean
-function LightModel:isMaterialCompatible(material)
-	for index = 1, material:getPropertyCount() do
-		if not self:hasProperty(material:getProperty(index)) then
-			return false
+function LightModel:isMaterialCompatible(material, materialPipeline)
+	local visited = {}
+	local currentMaterial = material
+
+	while currentMaterial and not visited[currentMaterial] do
+		visited[currentMaterial] = true
+
+		for index = 1, currentMaterial:getPropertyCount() do
+			if not self:hasProperty(currentMaterial:getProperty(index)) then
+				return false
+			end
 		end
+
+		currentMaterial = materialPipeline
+				and materialPipeline:getParentMaterial(currentMaterial)
+			or nil
 	end
 
 	return true
