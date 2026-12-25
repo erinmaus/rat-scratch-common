@@ -5,7 +5,7 @@ restrict readonly buffer rat_IndicesBuffer
 	uint rat_Indices[];
 };
 
-#embed "./StructVertex.template.glsl"
-#embed "./Buffer.template.glsl"
-#embed "./GetVertexAttribute.template.glsl"
-#embed "./GetVertex.template.glsl"
+#include "./StructVertex.template.glsl"
+#include "./Buffer.template.glsl"
+#include "./GetVertexAttribute.template.glsl"
+#include "./GetVertex.template.glsl"

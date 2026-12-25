@@ -5,20 +5,12 @@
 
 #include "@Pipeline/Base/Depth/VertexVariant.template.glsl"
 
-restrict readonly buffer rat_DrawsBuffer
-{
-	RatScratchPipelineDraw rat_Draws[];
-};
+#include "@Pipeline/Base/Depth/Prepass.common.glsl"
 
 restrict readonly buffer rat_ObjectInstanceBoneTransformsBuffer
 {
 	mat4 rat_ObjectInstanceBoneTransforms[];
 };
-
-flat varying uint frag_DrawIndex;
-flat varying uint frag_TriangleIndex;
-flat varying uint frag_CameraIndex;
-flat varying uint frag_MaterialInstance;
 
 #include "@Pipeline/Base/Depth/VertexOutput.template.glsl"
 #include "@Pipeline/Base/Depth/VertexBuild.template.glsl"

@@ -3,22 +3,36 @@
 #include "<%- material.path.properties -%>"
 #include "<%- material.path.evaluate -%>"
 
+<%
+local lightTypes = {
+	{
+		parameterType = "RatScratchPipelineAmbientLight",
+		variableName = "ambientLight",
+		lightTypeConstant = "RAT_SCRATCH_LIGHT_TYPE_AMBIENT",
+	},
+	{
+		parameterType = "RatScratchPipelineDirectionalLight",
+		variableName = "directionalLight",
+		lightTypeConstant = "RAT_SCRATCH_LIGHT_TYPE_DIRECTIONAL",
+	},
+	{
+		parameterType = "RatScratchPipelinePointLight",
+		variableName = "pointLight",
+		lightTypeConstant = "RAT_SCRATCH_LIGHT_TYPE_POINT",
+	},
+	{
+		parameterType = "RatScratchPipelineSpotLight",
+		variableName = "spotLight",
+		lightTypeConstant = "RAT_SCRATCH_LIGHT_TYPE_SPOT",
+	},
+}
+-%>
+<% for _, lightType in ipairs(lightTypes) do -%>
 void ratApplyDefaultLight(in RatScratchPipelineLightGeometry geometry,
-						  in RatScratchPipelineMaterialProperties properties, in RatScratchPipelineAmbientLight light,
+						  in RatScratchPipelineMaterialProperties properties, in <%- lightType.parameterType -%> light,
 						  inout RatScratchPipelineLightResult result);
 
-void ratApplyDefaultLight(in RatScratchPipelineLightGeometry geometry,
-						  in RatScratchPipelineMaterialProperties properties,
-						  in RatScratchPipelineDirectionalLight light, inout RatScratchPipelineLightResult result);
-
-void ratApplyDefaultLight(in RatScratchPipelineLightGeometry geometry,
-						  in RatScratchPipelineMaterialProperties properties, in RatScratchPipelinePointLight light,
-						  inout RatScratchPipelineLightResult result);
-
-void ratApplyDefaultLight(in RatScratchPipelineLightGeometry geometry,
-						  in RatScratchPipelineMaterialProperties properties, in RatScratchPipelineSpotLight light,
-						  inout RatScratchPipelineLightResult result);
-
+<% end -%>
 void ratDefaultResolve(in RatScratchPipelineLightResult light, in RatScratchPipelineMaterialProperties properties,
 					   inout RatScratchPipelineResolvedFragment result);
 
@@ -37,30 +51,15 @@ bool ratLightImplLoadMaterialProperties(uint pixelIndex,
 	return true;
 }
 
+<% for _, lightType in ipairs(lightTypes) do -%>
 void ratApplyNoneLight(in RatScratchPipelineLightGeometry geometry,
-					   in RatScratchPipelineMaterialProperties properties, in RatScratchPipelineAmbientLight light,
+					   in RatScratchPipelineMaterialProperties properties, in <%- lightType.parameterType -%> light,
 					   inout RatScratchPipelineLightResult result)
 {
+	// Nothing.
 }
 
-void ratApplyNoneLight(in RatScratchPipelineLightGeometry geometry,
-					   in RatScratchPipelineMaterialProperties properties,
-					   in RatScratchPipelineDirectionalLight light, inout RatScratchPipelineLightResult result)
-{
-}
-
-void ratApplyNoneLight(in RatScratchPipelineLightGeometry geometry,
-					   in RatScratchPipelineMaterialProperties properties, in RatScratchPipelinePointLight light,
-					   inout RatScratchPipelineLightResult result)
-{
-}
-
-void ratApplyNoneLight(in RatScratchPipelineLightGeometry geometry,
-					   in RatScratchPipelineMaterialProperties properties, in RatScratchPipelineSpotLight light,
-					   inout RatScratchPipelineLightResult result)
-{
-}
-
+<% end -%>
 <% for _, ancestor in ipairs(material.ancestors.apply) do %>
 #define ratApplyLight ratApply<%- ancestor.name -%>LightImpl
 #define ratApplyParentLight <%- ancestor.parent and ("ratApply%sLight"):format(ancestor.parent) or "ratApplyNoneLight" -%>
@@ -69,54 +68,9 @@ void ratApplyNoneLight(in RatScratchPipelineLightGeometry geometry,
 #embed "<%- ancestor.source -%>"
 <% end %>
 
-void ratApply<%- ancestor.name -%>Light(in RatScratchPipelineLightGeometry geometry,
-										 in RatScratchPipelineMaterialProperties properties, in RatScratchPipelineAmbientLight light,
-										 inout RatScratchPipelineLightResult result)
-{
-<% if ancestor.source then -%>
-	ratApply<%- ancestor.name -%>LightImpl(geometry, properties, light, result);
-<% else -%>
-	ratApplyParentLight(geometry, properties, light, result);
-	ratApplyDefaultLight(geometry, properties, light, result);
-<% end %>
-}
-
-void ratApply<%- ancestor.name -%>Light(in RatScratchPipelineLightGeometry geometry,
-										 in RatScratchPipelineMaterialProperties properties,
-										 in RatScratchPipelineDirectionalLight light, inout RatScratchPipelineLightResult result)
-{
-<% if ancestor.source then -%>
-	ratApply<%- ancestor.name -%>LightImpl(geometry, properties, light, result);
-<% else -%>
-	ratApplyParentLight(geometry, properties, light, result);
-	ratApplyDefaultLight(geometry, properties, light, result);
-<% end %>
-}
-
-void ratApply<%- ancestor.name -%>Light(in RatScratchPipelineLightGeometry geometry,
-										 in RatScratchPipelineMaterialProperties properties, in RatScratchPipelinePointLight light,
-										 inout RatScratchPipelineLightResult result)
-{
-<% if ancestor.source then -%>
-	ratApply<%- ancestor.name -%>LightImpl(geometry, properties, light, result);
-<% else -%>
-	ratApplyParentLight(geometry, properties, light, result);
-	ratApplyDefaultLight(geometry, properties, light, result);
-<% end %>
-}
-
-void ratApply<%- ancestor.name -%>Light(in RatScratchPipelineLightGeometry geometry,
-										 in RatScratchPipelineMaterialProperties properties, in RatScratchPipelineSpotLight light,
-										 inout RatScratchPipelineLightResult result)
-{
-<% if ancestor.source then -%>
-	ratApply<%- ancestor.name -%>LightImpl(geometry, properties, light, result);
-<% else -%>
-	ratApplyParentLight(geometry, properties, light, result);
-	ratApplyDefaultLight(geometry, properties, light, result);
-<% end %>
-}
-
+<% for _, lightType in ipairs(lightTypes) do -%>
+<%- include("./ApplyLight.template.glsl", variables({ ancestor = ancestor, lightType = lightType })) -%>
+<% end -%>
 #undef ratApplyLight
 #undef ratApplyParentLight
 <% end %>
@@ -125,39 +79,26 @@ void ratLightImplApplyLight(in RatScratchPipelineLightGeometry geometry,
 							in RatScratchPipelineMaterialProperties properties, in RatScratchPipelineLight light,
 							inout RatScratchPipelineLightResult result)
 {
-	RatScratchPipelineAmbientLight ambientLight;
-	RatScratchPipelineDirectionalLight directionalLight;
-	RatScratchPipelinePointLight pointLight;
-	RatScratchPipelineSpotLight spotLight;
+<% for _, lightType in ipairs(lightTypes) do -%>
+	<%- lightType.parameterType -%> <%- lightType.variableName -%>;
+<% end -%>
 
 	switch (ratGetLightType(light))
 	{
-	case RAT_SCRATCH_LIGHT_TYPE_AMBIENT:
-		ratGetLight(light, ambientLight);
+<% for _, lightType in ipairs(lightTypes) do -%>
+	case <%- lightType.lightTypeConstant -%>:
+		ratGetLight(light, <%- lightType.variableName -%>);
 
-		ratApply<%- material.name -%>Light(geometry, properties, ambientLight, result);
+		ratApply<%- material.name -%>Light(geometry, properties, <%- lightType.variableName -%>, result);
 		break;
-	case RAT_SCRATCH_LIGHT_TYPE_DIRECTIONAL:
-		ratGetLight(light, directionalLight);
-
-		ratApply<%- material.name -%>Light(geometry, properties, directionalLight, result);
-		break;
-	case RAT_SCRATCH_LIGHT_TYPE_POINT:
-		ratGetLight(light, pointLight);
-
-		ratApply<%- material.name -%>Light(geometry, properties, pointLight, result);
-		break;
-	case RAT_SCRATCH_LIGHT_TYPE_SPOT:
-		ratGetLight(light, spotLight);
-
-		ratApply<%- material.name -%>Light(geometry, properties, spotLight, result);
-		break;
+<% end -%>
 	}
 }
 
 void ratApplyNoneResolve(in RatScratchPipelineLightResult light, in RatScratchPipelineMaterialProperties properties,
 						 inout RatScratchPipelineResolvedFragment result)
 {
+	// Nothing.
 }
 
 <% for _, ancestor in ipairs(material.ancestors.resolve) do %>
@@ -168,17 +109,7 @@ void ratApplyNoneResolve(in RatScratchPipelineLightResult light, in RatScratchPi
 #embed "<%- ancestor.source -%>"
 <% end %>
 
-void ratResolve<%- ancestor.name -%>(in RatScratchPipelineLightResult light,
-									  in RatScratchPipelineMaterialProperties properties,
-									  inout RatScratchPipelineResolvedFragment result)
-{
-<% if ancestor.source then -%>
-	ratResolve<%- ancestor.name -%>Impl(light, properties, result);
-<% else -%>
-	ratApplyParentResolve(light, properties, result);
-	ratDefaultResolve(light, properties, result);
-<% end %>
-}
+<%- include("./Resolve.template.glsl", variables({ ancestor = ancestor })) -%>
 
 #undef ratResolve
 #undef ratApplyParentResolve
