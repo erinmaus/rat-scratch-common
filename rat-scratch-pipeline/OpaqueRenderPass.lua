@@ -168,26 +168,15 @@ function OpaqueRenderPass:getLightRenderBuffer()
 	return self.lightRenderBuffer
 end
 
---- @private
-function OpaqueRenderPass:_update()
-	local visibilityRenderBuffer = self.visibilityRenderPass:getRenderBuffer()
-	local cameraCount =
-		self.sortedCullResult:getCamerasBuffer():getCameraCount()
+function OpaqueRenderPass:start()
+	RenderPass.start(self)
 
 	local materialPipeline = self:getWorld():getPipeline(MaterialPipeline)
-
-	local materialCount = materialPipeline:getMaterialCount()
-	local lightModelInstanceCount =
-		materialPipeline:getLightModelInstanceCount()
-
-	local maxReservedComponents = 0
-
-	for materialIndex = 1, materialCount do
-		maxReservedComponents = math.max(
-			maxReservedComponents,
-			materialPipeline:getMaterialReservedComponents(materialIndex)
-		)
-	end
+	local visibilityRenderBuffer = self.visibilityRenderPass:getRenderBuffer()
+	local width = visibilityRenderBuffer:getWidth()
+	local height = visibilityRenderBuffer:getHeight()
+	local cameraCount =
+		self.sortedCullResult:getCamerasBuffer():getCameraCount()
 
 	if not self.binResult then
 		self.binResult = OpaqueBinResult()
@@ -218,29 +207,14 @@ function OpaqueRenderPass:_update()
 	end
 
 	self.binResult:reserve(
-		materialCount,
-		maxReservedComponents,
-		lightModelInstanceCount
+		materialPipeline:getMaterialCount(),
+		materialPipeline:getMaxMaterialReservedComponents(),
+		materialPipeline:getLightModelInstanceCount()
 	)
+	self.binResult:resize(width, height, cameraCount, self.overflowPercent)
 
-	self.gbufferRenderBuffer:resize(
-		visibilityRenderBuffer:getWidth(),
-		visibilityRenderBuffer:getHeight(),
-		cameraCount
-	)
-
-	self.lightRenderBuffer:resize(
-		visibilityRenderBuffer:getWidth(),
-		visibilityRenderBuffer:getHeight(),
-		cameraCount
-	)
-
-	self.binResult:resize(
-		visibilityRenderBuffer:getWidth(),
-		visibilityRenderBuffer:getHeight(),
-		cameraCount,
-		self.overflowPercent
-	)
+	self.gbufferRenderBuffer:resize(width, height, cameraCount)
+	self.lightRenderBuffer:resize(width, height, cameraCount)
 end
 
 --- @private
@@ -292,8 +266,6 @@ end
 
 --- @param pipelineRenderer RatScratch.Pipeline.PipelineRenderer
 function OpaqueRenderPass:draw(pipelineRenderer)
-	self:_update()
-
 	local qualityPreset = self:getQualityPreset()
 	local materialPipeline = self:getWorld():getPipeline(MaterialPipeline)
 

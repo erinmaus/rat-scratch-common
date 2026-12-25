@@ -274,6 +274,7 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- @field private lightModelsToIndex table<RatScratch.Pipeline.LightModel, integer>
 --- @field private defaultLightModelName string
 --- @field private reservedComponents table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
+--- @field private maxMaterialReservedComponents integer
 --- @field private lightModelByMaterial table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModel>
 --- @field private lightModelInstances RatScratch.Pipeline.LightModelInstance[]
 --- @field private lightModelInstancesByLightModel table<RatScratch.Pipeline.LightModel, table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModelInstance>>
@@ -384,6 +385,7 @@ function MaterialPipeline:attach()
 	self.lightModelsByName = {}
 	self.lightModelsToIndex = {}
 	self.reservedComponents = {}
+	self.maxMaterialReservedComponents = 0
 
 	local lightModelSource = love.filesystem.read(
 		("%s/Config/Default/PBRLightModel.json"):format(
@@ -535,13 +537,19 @@ function MaterialPipeline:addMaterial(material)
 	self.lightModelByMaterial[material] = defaultLightModel
 	self:_registerMaterialLightModelPair(material, defaultLightModel)
 
+	local reservedComponents =
+		self:_calculateMaterialReservedComponents(material)
+	self.reservedComponents[material] = reservedComponents
+	self.maxMaterialReservedComponents =
+		math.max(self.maxMaterialReservedComponents, reservedComponents)
+
 	self.materialDefinitionsBuffer:register(material, 1)
 	self.materialDefinitionsBuffer:set(
 		material,
 		1,
 		1,
 		self.lightModelsToIndex[defaultLightModel] - 1,
-		self:_calculateMaterialReservedComponents(material),
+		reservedComponents,
 		maskMaterialDefinitionIndex
 	)
 
@@ -660,6 +668,11 @@ end
 --- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial
 function MaterialPipeline:getMaterialByIndex(index)
 	return self.materialsByIndex[index]
+end
+
+--- @return integer
+function MaterialPipeline:getMaxMaterialReservedComponents()
+	return self.maxMaterialReservedComponents
 end
 
 --- @return integer
@@ -914,6 +927,8 @@ function MaterialPipeline:getMaterialReservedComponents(key)
 	if not reserved then
 		reserved = self:_calculateMaterialReservedComponents(material)
 		self.reservedComponents[material] = reserved
+		self.maxMaterialReservedComponents =
+			math.max(self.maxMaterialReservedComponents, reserved)
 	end
 
 	return reserved
@@ -1937,7 +1952,7 @@ end
 --- @param event RatScratch.Pipeline.Graphics3D.PipelineMaterialInstanceEvent
 --- @param materialInstance RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
 function MaterialPipeline:_onMaterialInstanceModify(event, materialInstance)
-	self.materialIndexesDirty = true
+	self:_rebuildMaterialInstanceUniforms(materialInstance)
 end
 
 --- @param materialInstance RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
@@ -3020,7 +3035,9 @@ end
 --- @private
 --- @return boolean
 function MaterialPipeline:_buildVirtualShaders()
-	self.propertySchemas:update()
+	if self.propertySchemas:update() then
+		self:_rebuildAllMaterialInstanceUniforms()
+	end
 
 	local schemaVirtualPaths = self:_getSchemaVirtualPaths()
 	if schemaVirtualPaths == nil then
@@ -3157,13 +3174,24 @@ end
 
 --- @private
 function MaterialPipeline:_rebuildMaterials()
+	local maxMaterialReservedComponents = 0
+
 	Table.clear(self.materialToIndex)
-	for i, material in ipairs(self.materialsByIndex) do
-		self.materialToIndex[material] = i
-		self.reservedComponents[material] =
+	for index, material in ipairs(self.materialsByIndex) do
+		self.materialToIndex[material] = index
+		local reservedComponents =
 			self:_calculateMaterialReservedComponents(material)
+		self.reservedComponents[material] = reservedComponents
+		maxMaterialReservedComponents =
+			math.max(maxMaterialReservedComponents, reservedComponents)
 	end
 
+	self.maxMaterialReservedComponents = maxMaterialReservedComponents
+	self:_rebuildAllMaterialInstanceUniforms()
+end
+
+--- @private
+function MaterialPipeline:_rebuildAllMaterialInstanceUniforms()
 	for _, materialInstance in ipairs(self.materialInstancesByIndex) do
 		self:_rebuildMaterialInstanceUniforms(materialInstance)
 	end
@@ -3201,12 +3229,12 @@ end
 
 --- @private
 function MaterialPipeline:_flushMaterialInstances()
-	self.propertySchemas:update()
+	local relocated = self.propertySchemas:update()
 
 	self.materialDefinitionsBuffer:flush()
 
-	for _, materialInstance in ipairs(self.materialInstancesByIndex) do
-		self:_rebuildMaterialInstanceUniforms(materialInstance)
+	if relocated then
+		self:_rebuildAllMaterialInstanceUniforms()
 	end
 
 	self.materialInstancesBuffer:flush()

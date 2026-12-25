@@ -23,7 +23,7 @@ end
 function PipelineMaterialInstanceEvent.fromSet(uniform)
 	local result = Event.get(
 		PipelineMaterialInstanceEvent,
-		PipelineMaterialInstanceEvent.MODIFY
+		PipelineMaterialInstanceEvent.SET
 	)
 	result.uniform = uniform
 
