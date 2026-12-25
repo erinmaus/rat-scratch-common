@@ -1,4 +1,3 @@
-#include "<%- typesPath -%>"
 #include "./Types.common.glsl"
 
 #include "<%- material.path.properties -%>"

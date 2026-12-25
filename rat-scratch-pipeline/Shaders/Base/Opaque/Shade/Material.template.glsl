@@ -1,4 +1,3 @@
-#include "<%- typesPath -%>"
 #include "<%- path.properties -%>"
 
 void ratShadeImplApplyMaterial(in RatScratchPipelineVertexOutput fragment, in RatScratchPipelineDraw draw,

@@ -28,8 +28,10 @@ local json = require("lib.json")
 --- }
 
 --- @alias RatScratch.Pipeline.PipelineRuntime.ConfigShaderVariables {
----   properties: RatScratch.Pipeline.PipelineRuntime.ConfigPropertyShaderVariables[],
----   flags: RatScratch.Pipeline.PipelineRuntime.ConfigFlagShaderVariables[],
+---   config: {
+---     properties: RatScratch.Pipeline.PipelineRuntime.ConfigPropertyShaderVariables[],
+---     flags: RatScratch.Pipeline.PipelineRuntime.ConfigFlagShaderVariables[],
+---   },
 --- }
 
 --- @class RatScratch.Pipeline.PipelineRuntime : RatScratch.Common.BaseObject
@@ -207,17 +209,7 @@ do
 	--- @return RatScratch.Graphics.ShaderPreprocessOptions
 	function PipelineRuntime._getDefaultShaderOptions(virtualPaths)
 		if not _defaultShaderOptions then
-			_defaultShaderOptions = {
-				rootPath = ("%s/Shaders"):format(
-					RatScratchModule.getSelfPath("rat-scratch-graphics")
-				),
-				rootPaths = {
-					Pipeline = ("%s/Shaders"):format(
-						RatScratchModule.getSelfPath(PATH)
-					),
-					Generated = "generated:/",
-				},
-			}
+			_defaultShaderOptions = PipelineConfig.getDefaultShaderRoots()
 		end
 
 		_defaultShaderOptions.virtualPaths = virtualPaths

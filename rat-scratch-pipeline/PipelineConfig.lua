@@ -25,7 +25,7 @@ local ShaderFragmentResourceType =
 --- @field public type string
 --- @field public inputType string
 --- @field public inputScalar string
---- @field public stride integer
+--- @field public componentStride integer
 --- @field public unpack string
 --- @field public role string
 --- @field public count integer
@@ -47,6 +47,21 @@ local ShaderFragmentResourceType =
 local PipelineConfig = Object()
 
 PipelineConfig.VERTEX_BUFFER_ROLES = { "static", "skinned" }
+
+--- @return RatScratch.Graphics.ShaderPreprocessOptions
+function PipelineConfig.getDefaultShaderRoots()
+	return {
+		rootPath = ("%s/Shaders"):format(
+			RatScratchModule.getSelfPath("rat-scratch-graphics")
+		),
+		rootPaths = {
+			Pipeline = ("%s/Shaders"):format(
+				RatScratchModule.getSelfPath(PATH)
+			),
+			Generated = "generated:/",
+		},
+	}
+end
 
 --- @param definition RatScratch.Pipeline.PipelineDefinition
 function PipelineConfig:new(definition)
@@ -192,7 +207,7 @@ function PipelineConfig:_getVertexAttributes()
 					inputScalar = BufferFormat.getFormatShaderType(
 						inputFormatInstance:getScalarType(attribute.location)
 					),
-					stride = inputFormatInstance:getComponentCount(),
+					componentStride = inputFormatInstance:getComponentCount(),
 					unpack = vertexBufferInfo:getUnpackTransform(
 						inputFormat[i].name
 					) or vertexFormatInstance:getShaderType(attribute.name),
@@ -438,18 +453,13 @@ end
 --- @param attributes string[]?
 --- @return RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>
 function PipelineConfig:loadVertexShader(attributes)
+	local roots = PipelineConfig.getDefaultShaderRoots()
 	return ResourceLoader.load(ShaderFragmentResourceType, {
 		filename = "@Pipeline/Base/Vertex/Vertex.template.glsl",
 		options = {
 			variables = self:_generateVertexShaderVariables(attributes),
-			rootPath = ("%s/Shaders"):format(
-				RatScratchModule.getSelfPath("rat-scratch-graphics")
-			),
-			rootPaths = {
-				Pipeline = ("%s/Shaders"):format(
-					RatScratchModule.getSelfPath(PATH)
-				),
-			},
+			rootPath = roots.rootPath,
+			rootPaths = roots.rootPaths,
 		},
 	})
 end
