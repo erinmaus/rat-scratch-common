@@ -4,6 +4,7 @@ local Object = require("rat-scratch-common").Object
 local Search = require("rat-scratch-common").Search
 local Table = require("rat-scratch-common").Table
 local Text = require("rat-scratch-common").Text
+local MaterialRegistry = require("rat-scratch-pipeline.impl.MaterialRegistry")
 local Pipeline = require("rat-scratch-pipeline.impl.Pipeline")
 local PipelineBuffer = require("rat-scratch-pipeline.Buffer.PipelineBuffer")
 local PropertyBufferSchemaRegistry =
@@ -261,11 +262,8 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- @field private virtualShaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>>
 --- @field private virtualShadersDirty boolean
 --- @field private materialIndexesDirty boolean
---- @field private materials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, true>
---- @field private materialsByName table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterial>
+--- @field private materialRegistry RatScratch.Pipeline.impl.MaterialRegistry
 --- @field private materialsDirty boolean
---- @field private materialsByIndex RatScratch.Pipeline.Graphics3D.PipelineMaterial[]
---- @field private materialToIndex table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
 --- @field private materialInstancesByIndex RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance[]
 --- @field private materialInstancesBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private materialDefinitionsBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Graphics3D.PipelineMaterial>
@@ -274,14 +272,11 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- @field private lightModelsByName table<string, RatScratch.Pipeline.LightModel>
 --- @field private lightModelsToIndex table<RatScratch.Pipeline.LightModel, integer>
 --- @field private defaultLightModelName string
---- @field private reservedComponents table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
 --- @field private maxMaterialReservedComponents integer
 --- @field private lightModelByMaterial table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModel>
 --- @field private lightModelInstances RatScratch.Pipeline.LightModelInstance[]
 --- @field private lightModelInstancesByLightModel table<RatScratch.Pipeline.LightModel, table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModelInstance>>
 --- @field private sortedLightModelInstanceEntries RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry[]
---- @field private resolvedLightMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial>
---- @field private resolvedMaskMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial | false>
 --- @field private materialLightModels table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, table<RatScratch.Pipeline.LightModel, true>>
 --- @field private computeShaders RatScratch.Pipeline.MaterialPipeline.ComputeShaders
 --- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.MaterialPipeline
@@ -307,13 +302,8 @@ MaterialPipeline.VERTEX_OPAQUE_ATTRIBUTES = {
 	"boneWeight",
 }
 
-MaterialPipeline.DEFAULT_LIGHT_MATERIAL = PipelineMaterial.fromDefinition({
-	name = "builtin::default",
-	passes = { "deferred", "forward" },
-	features = {},
-	uniforms = {},
-	properties = {},
-})
+MaterialPipeline.DEFAULT_LIGHT_MATERIAL =
+	MaterialRegistry.DEFAULT_LIGHT_MATERIAL
 
 MaterialPipeline.MATERIAL_INSTANCES_FORMAT = {
 	{ location = 0, name = "materialDefinitionIndex", format = "uint32" },
@@ -342,10 +332,6 @@ function MaterialPipeline:new(pipelines)
 
 	self.shaders = {}
 
-	self.materials = {}
-	self.materialsByName = {}
-	self.materialsByIndex = {}
-	self.materialToIndex = {}
 	self.materialsDirty = false
 
 	self.materialInstancesByIndex = {}
@@ -367,8 +353,6 @@ function MaterialPipeline:new(pipelines)
 	self.lightModelInstances = {}
 	self.lightModelInstancesByLightModel = {}
 	self.sortedLightModelInstanceEntries = {}
-	self.resolvedLightMaterials = {}
-	self.resolvedMaskMaterials = {}
 
 	self.computeShaders = {}
 
@@ -377,13 +361,13 @@ function MaterialPipeline:new(pipelines)
 end
 
 function MaterialPipeline:attach()
+	self.materialRegistry = MaterialRegistry(self:getPipelineConfig())
 	self.propertySchemas =
 		PropertyBufferSchemaRegistry("Material", self:getPipelines())
 
 	self.lightModels = {}
 	self.lightModelsByName = {}
 	self.lightModelsToIndex = {}
-	self.reservedComponents = {}
 	self.maxMaterialReservedComponents = 0
 
 	local lightModelSource = love.filesystem.read(
@@ -433,13 +417,13 @@ end
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 function MaterialPipeline:addMaterial(material)
 	assert(
-		not self.materials[material],
+		not self.materialRegistry:has(material),
 		"material %s already exists in material pipeline",
 		material:getName()
 	)
 
 	assert(
-		not self.materialsByName[material:getName()],
+		not self.materialRegistry:getByName(material:getName()),
 		"material with name %s already exists in material pipeline",
 		material:getName()
 	)
@@ -524,20 +508,16 @@ function MaterialPipeline:addMaterial(material)
 		end
 	end
 
-	self.materials[material] = true
-	table.insert(self.materialsByIndex, material)
-	self.materialToIndex[material] = #self.materialsByIndex
-	self.materialsByName[material:getName()] = material
+	self.materialRegistry:register(material)
 
 	local maskMaterialDefinitionIndex = maskMaterial
-			and (self.materialToIndex[maskMaterial] - 1)
+			and (self.materialRegistry:getIndex(maskMaterial) - 1)
 		or MaterialPipeline.MASK_MATERIAL_NONE
 
 	self.lightModelByMaterial[material] = defaultLightModel
 
 	local reservedComponents =
-		self:_calculateMaterialReservedComponents(material)
-	self.reservedComponents[material] = reservedComponents
+		self.materialRegistry:getReservedComponents(material)
 	self.maxMaterialReservedComponents =
 		math.max(self.maxMaterialReservedComponents, reservedComponents)
 
@@ -555,7 +535,8 @@ function MaterialPipeline:addMaterial(material)
 		self:_getMaterialSchemaDefinition(material)
 	)
 	assert(
-		self.propertySchemas:getSchemaIndex(schema) == #self.materialsByIndex,
+		self.propertySchemas:getSchemaIndex(schema)
+			== self.materialRegistry:getCount(),
 		"material and schema registration order diverged"
 	)
 
@@ -594,44 +575,26 @@ end
 --- @param name string
 --- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial
 function MaterialPipeline:getMaterialByName(name)
-	return self.materialsByName[name]
+	return self.materialRegistry:getByName(name)
 end
 
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial?
 function MaterialPipeline:getParentMaterial(material)
-	return self:getMaterialByName(material:getParentName())
+	return self.materialRegistry:getParent(material)
 end
 
 --- @private
 --- @param name string?
 --- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial?
 function MaterialPipeline:_resolveMaterialByName(name)
-	if not name then
-		return nil
-	end
+	return self.materialRegistry:resolveByName(name)
+end
 
-	local material = self.materialsByName[name]
-	if material then
-		return material
-	end
-
-	if
-		Text.startsWith(
-			name,
-			PropertyBufferSchemaRegistry.BUILTIN_SCHEMA_NAMESPACE
-		)
-	then
-		assert(
-			name == PropertyBufferSchemaRegistry.BUILTIN_SCHEMA_DEFAULT_NAME,
-			"unknown builtin material '%s'",
-			name
-		)
-
-		material = MaterialPipeline.DEFAULT_LIGHT_MATERIAL
-	end
-
-	return material
+--- @protected
+--- @return RatScratch.Pipeline.impl.MaterialRegistry
+function MaterialPipeline:getMaterialRegistry()
+	return self.materialRegistry
 end
 
 --- @param definition RatScratch.Pipeline.LightModelDefinition
@@ -650,7 +613,8 @@ function MaterialPipeline:registerLightModel(definition)
 
 	self.lightModelInstancesByLightModel[lightModel] = {}
 
-	for _, material in ipairs(self.materialsByIndex) do
+	for index = 1, self.materialRegistry:getCount() do
+		local material = self.materialRegistry:getByIndex(index)
 		if lightModel:isMaterialCompatible(material, self) then
 			self:_registerLightModelInstanceEntryPair(material, lightModel)
 		end
@@ -659,13 +623,13 @@ end
 
 --- @return integer
 function MaterialPipeline:getMaterialCount()
-	return #self.materialsByIndex
+	return self.materialRegistry:getCount()
 end
 
 --- @param index integer
 --- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial
 function MaterialPipeline:getMaterialByIndex(index)
-	return self.materialsByIndex[index]
+	return self.materialRegistry:getByIndex(index)
 end
 
 --- @return integer
@@ -727,88 +691,26 @@ end
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return string[]
 function MaterialPipeline:_getOrderedMaterialProperties(material)
-	local properties = {}
-	local fields = self:_getMaterialProperties(material)
-	for propertyName in pairs(fields) do
-		table.insert(properties, propertyName)
-	end
-
-	Table.sort(properties, 1, #properties, Text.compare)
-	return properties
+	return self.materialRegistry:getOrderedProperties(material)
 end
 
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial?
 function MaterialPipeline:getResolvedMaskMaterial(material)
-	local resolved = self.resolvedMaskMaterials[material]
-	if resolved ~= nil then
-		return resolved or nil
-	end
-
-	local result
-	if material:getShader():hasMaskShader() then
-		result = material
-	else
-		local parent = self:_resolveMaterialByName(material:getParentName())
-		result = parent and self:getResolvedMaskMaterial(parent)
-	end
-
-	if self.materials[material] then
-		self.resolvedMaskMaterials[material] = result or false
-	end
-
-	return result
+	return self.materialRegistry:getResolvedMaskMaterial(material)
 end
 
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return boolean
 function MaterialPipeline:getIsMaskParent(material)
-	return self:getResolvedMaskMaterial(material) == material
-end
-
---- @private
---- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial
-function MaterialPipeline:_getResolvedLightMaterial(material)
-	local resolved = self.resolvedLightMaterials[material]
-	if resolved ~= nil then
-		return resolved
-	end
-
-	local result
-	if material:getShader():hasLightShader() then
-		result = material
-	else
-		local parent = self:_resolveMaterialByName(material:getParentName())
-		result = parent and self:_getResolvedLightMaterial(parent)
-			or MaterialPipeline.DEFAULT_LIGHT_MATERIAL
-	end
-
-	self.resolvedLightMaterials[material] = result
-	return result
+	return self.materialRegistry:getIsMaskParent(material)
 end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return table<string, boolean>
 function MaterialPipeline:_getMaterialProperties(material)
-	local properties = {}
-	local visited = {}
-	local currentMaterial = material
-
-	while currentMaterial and not visited[currentMaterial] do
-		visited[currentMaterial] = true
-
-		for index = 1, currentMaterial:getPropertyCount() do
-			properties[currentMaterial:getProperty(index)] = true
-		end
-
-		local parentName = currentMaterial:getParentName()
-		currentMaterial = parentName and self:_resolveMaterialByName(parentName)
-			or nil
-	end
-
-	return properties
+	return self.materialRegistry:getProperties(material)
 end
 
 --- @private
@@ -856,7 +758,7 @@ function MaterialPipeline:_getLightModelInstanceEntry(lightModel, material)
 
 	return {
 		light = lightModel,
-		material = self:_getResolvedLightMaterial(material),
+		material = self.materialRegistry:getResolvedLightMaterial(material),
 		properties = properties,
 	}
 end
@@ -915,8 +817,8 @@ end
 --- @param key integer | string | RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return integer
 function MaterialPipeline:getMaterialReservedComponents(key)
-	local material = self.materialsByIndex[key]
-		or self.materialsByName[key]
+	local material = self.materialRegistry:getByIndex(key)
+		or self.materialRegistry:getByName(key)
 		or key
 	assert(
 		Object.isDerived(PipelineMaterial, Object.getType(material)),
@@ -924,39 +826,11 @@ function MaterialPipeline:getMaterialReservedComponents(key)
 		Object.getType(material) and material:getDebugInfo().shortName or key
 	)
 
-	local reserved = self.reservedComponents[material]
-	if not reserved then
-		reserved = self:_calculateMaterialReservedComponents(material)
-		self.reservedComponents[material] = reserved
-		self.maxMaterialReservedComponents =
-			math.max(self.maxMaterialReservedComponents, reserved)
-	end
+	local reserved = self.materialRegistry:getReservedComponents(material)
+	self.maxMaterialReservedComponents =
+		math.max(self.maxMaterialReservedComponents, reserved)
 
 	return reserved
-end
-
---- @private
---- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @return integer
-function MaterialPipeline:_calculateMaterialReservedComponents(material)
-	local lightModelProperties = self:getPipelineConfig()
-		:getLightModelProperties()
-	local properties = self:_getMaterialProperties(material)
-
-	local components = 0
-	for propertyIndex = 1, lightModelProperties:getPropertyCount() do
-		local propertyName = lightModelProperties:getPropertyName(propertyIndex)
-		if
-			properties[propertyName]
-			and lightModelProperties:getPropertyStorage(propertyName)
-				== "overflow"
-		then
-			components = components
-				+ lightModelProperties:getOverflowComponentCount(propertyName)
-		end
-	end
-
-	return components
 end
 
 --- @private
@@ -1597,7 +1471,8 @@ function MaterialPipeline:_generateAncestors(material, getSource)
 	local currentMaterial = material
 	while currentMaterial do
 		table.insert(parents, currentMaterial)
-		currentMaterial = self.materialsByName[currentMaterial:getParentName()]
+		currentMaterial =
+			self.materialRegistry:getByName(currentMaterial:getParentName())
 	end
 
 	local ancestors = {}
@@ -1876,10 +1751,10 @@ end
 --- @param lightModelName? string
 --- @return RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
 function MaterialPipeline:newMaterialInstance(material, lightModelName)
-	material = self.materialsByName[material] or material
+	material = self.materialRegistry:getByName(material) or material
 	--- @cast material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 
-	if not self.materials[material] then
+	if not self.materialRegistry:has(material) then
 		error(
 			string.format(
 				"material %s not in material pipeline",
@@ -1972,67 +1847,22 @@ end
 function MaterialPipeline:compact() end
 
 --- @private
---- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
-function MaterialPipeline:_verifyParents(material)
-	local currentMaterial = material
-	local parents = {}
-
-	while currentMaterial do
-		assert(
-			not parents[currentMaterial],
-			"material %s loops (encountered parent %s more than once)",
-			material:getName(),
-			currentMaterial:getName()
-		)
-
-		local parentName = currentMaterial:getParentName()
-		assert(
-			not parentName or self:_resolveMaterialByName(parentName),
-			"material %s has missing parent (%s)",
-			currentMaterial:getName(),
-			parentName
-		)
-
-		parents[currentMaterial] = true
-		currentMaterial = self:_resolveMaterialByName(parentName)
-	end
-end
-
---- @private
---- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @return integer
-function MaterialPipeline:_getMaterialDepth(material)
-	local depth = 0
-	local currentMaterial = material
-	while currentMaterial do
-		local parentName = currentMaterial:getParentName()
-		if not parentName then
-			break
-		end
-
-		depth = depth + 1
-		currentMaterial = self:_resolveMaterialByName(parentName)
-	end
-
-	return depth
-end
-
---- @private
 --- @return RatScratch.Pipeline.MaterialPipeline.MaterialsShaderVariables
 function MaterialPipeline:_generateMaterialsShaderVariables()
 	local materials = {}
 
 	--- @type RatScratch.Pipeline.Graphics3D.PipelineMaterial[]
 	local sortedMaterials = {}
-	for _, material in ipairs(self.materialsByIndex) do
-		self:_verifyParents(material)
+	for index = 1, self.materialRegistry:getCount() do
+		local material = self.materialRegistry:getByIndex(index)
+		self.materialRegistry:verifyParents(material)
 		table.insert(sortedMaterials, material)
 	end
 
 	--- @type table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
 	local depthByMaterial = {}
 	for _, material in ipairs(sortedMaterials) do
-		depthByMaterial[material] = self:_getMaterialDepth(material)
+		depthByMaterial[material] = self.materialRegistry:getDepth(material)
 	end
 
 	Table.sort(sortedMaterials, 1, #sortedMaterials, function(a, b)
@@ -2053,7 +1883,7 @@ function MaterialPipeline:_generateMaterialsShaderVariables()
 
 	for _, material in ipairs(sortedMaterials) do
 		local shader = material:getShader()
-		local parentMaterial = self.materialsByName[material:getParentName()]
+		local parentMaterial = self.materialRegistry:getParent(material)
 
 		local materialInfo = {
 			name = material:getName(),
@@ -2295,7 +2125,8 @@ function MaterialPipeline:_rebuildVertexVariantShaders()
 	)] =
 		self:_loadVertexVariantShader(MaterialPipeline.VERTEX_OPAQUE_ATTRIBUTES)
 
-	for _, material in ipairs(self.materialsByIndex) do
+	for index = 1, self.materialRegistry:getCount() do
+		local material = self.materialRegistry:getByIndex(index)
 		if self:getIsMaskParent(material) then
 			visibilityShaders[self:_getVertexVariantPath(
 				MaterialPipeline.VERTEX_VARIANT_KIND_MASK,
@@ -2307,7 +2138,8 @@ function MaterialPipeline:_rebuildVertexVariantShaders()
 		end
 	end
 
-	for _, material in ipairs(self.materialsByIndex) do
+	for index = 1, self.materialRegistry:getCount() do
+		local material = self.materialRegistry:getByIndex(index)
 		shadeShaders[self:_getVertexVariantPath(
 			MaterialPipeline.VERTEX_VARIANT_KIND_SHADE,
 			material
@@ -2326,7 +2158,8 @@ end
 function MaterialPipeline:_rebuildShadeTemplateShaders(baseConfig)
 	local result = {}
 
-	for materialIndex, material in ipairs(self.materialsByIndex) do
+	for materialIndex = 1, self.materialRegistry:getCount() do
+		local material = self.materialRegistry:getByIndex(materialIndex)
 		local lightModel = self.lightModelByMaterial[material]
 
 		result[MaterialPipeline._getShadePropertiesVirtualPath(
@@ -2364,7 +2197,7 @@ function MaterialPipeline:_rebuildShadeTemplateShaders(baseConfig)
 					baseConfig,
 					self:_generateShadePropertiesShaderVariables(
 						material,
-						self.materialToIndex[material],
+						self.materialRegistry:getIndex(material),
 						lightModel
 					)
 				)
@@ -2381,7 +2214,8 @@ end
 function MaterialPipeline:_rebuildMaskTemplateShaders(baseConfig)
 	local result = {}
 
-	for materialIndex, material in ipairs(self.materialsByIndex) do
+	for materialIndex = 1, self.materialRegistry:getCount() do
+		local material = self.materialRegistry:getByIndex(materialIndex)
 		if self:getIsMaskParent(material) then
 			result[MaterialPipeline._getMaskPropertiesVirtualPath(
 				material:getName()
@@ -2786,7 +2620,8 @@ function MaterialPipeline:_rebuildMaskShaders(
 )
 	local result = {}
 
-	for materialIndex, material in ipairs(self.materialsByIndex) do
+	for materialIndex = 1, self.materialRegistry:getCount() do
+		local material = self.materialRegistry:getByIndex(materialIndex)
 		if self:getIsMaskParent(material) then
 			local virtualPaths = self:_getMaskVirtualPaths(material)
 			assert(
@@ -2820,7 +2655,8 @@ end
 function MaterialPipeline:_rebuildShadeShaders(qualityPreset, baseConfig)
 	local result = {}
 
-	for materialIndex, material in ipairs(self.materialsByIndex) do
+	for materialIndex = 1, self.materialRegistry:getCount() do
+		local material = self.materialRegistry:getByIndex(materialIndex)
 		local variables = self:_generateShadeShaderVariables(material)
 		local shadeVariantPath = self:_getVertexVariantPath(
 			MaterialPipeline.VERTEX_VARIANT_KIND_SHADE,
@@ -3178,12 +3014,10 @@ end
 function MaterialPipeline:_rebuildMaterials()
 	local maxMaterialReservedComponents = 0
 
-	Table.clear(self.materialToIndex)
-	for index, material in ipairs(self.materialsByIndex) do
-		self.materialToIndex[material] = index
+	for index = 1, self.materialRegistry:getCount() do
+		local material = self.materialRegistry:getByIndex(index)
 		local reservedComponents =
-			self:_calculateMaterialReservedComponents(material)
-		self.reservedComponents[material] = reservedComponents
+			self.materialRegistry:calculateReservedComponents(material)
 		maxMaterialReservedComponents =
 			math.max(maxMaterialReservedComponents, reservedComponents)
 	end
@@ -3203,7 +3037,7 @@ end
 --- @param materialInstance RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
 function MaterialPipeline:_rebuildMaterialInstanceUniforms(materialInstance)
 	local material = materialInstance:getMaterial()
-	local index = self.materialToIndex[material]
+	local index = self.materialRegistry:getIndex(material)
 
 	local propertyInstance = materialInstance:getPropertyInstance()
 	local propertyIndex, propertyCount = 0, 0
