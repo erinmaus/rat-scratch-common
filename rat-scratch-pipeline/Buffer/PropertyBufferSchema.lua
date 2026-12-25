@@ -13,6 +13,8 @@ local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
 --- @overload fun(name: string, parentName?: string): RatScratch.Pipeline.Buffer.PropertyBufferSchema
 local PropertyBufferSchema = Object()
 
+PropertyBufferSchema.UNIFORM_SCALAR_BYTE_SIZE = 4
+
 --- @private
 PropertyBufferSchema._NIL_BUFFER_FORMAT = {
 	{ location = 0, name = "value", format = "uint32" },
@@ -117,11 +119,13 @@ function PropertyBufferSchema._validateUniform(
 
 	local scalar = BufferFormat.getFormatScalar(bufferFormat)
 	assert(
-		BufferFormat.getScalarSize(scalar) == 4,
-		"thing '%s' uniform '%s' format '%s' is not 4-byte-aligned",
+		BufferFormat.getScalarSize(scalar)
+			== PropertyBufferSchema.UNIFORM_SCALAR_BYTE_SIZE,
+		"thing '%s' uniform '%s' format '%s' is not %d-byte-aligned",
 		definition.name,
 		uniform.name,
-		uniform.format
+		uniform.format,
+		PropertyBufferSchema.UNIFORM_SCALAR_BYTE_SIZE
 	)
 
 	local value = uniform.value
@@ -268,9 +272,11 @@ function PropertyBufferSchema.fromDefinition(definition, parentSchema)
 		componentCount
 	)
 	assert(
-		format:getStride() == indexCount * 4,
-		"thing '%s' packed stride must equal index count times 4",
-		schema.name
+		format:getStride()
+			== indexCount * PropertyBufferSchema.UNIFORM_SCALAR_BYTE_SIZE,
+		"thing '%s' packed stride must equal index count times %d",
+		schema.name,
+		PropertyBufferSchema.UNIFORM_SCALAR_BYTE_SIZE
 	)
 
 	local defaultValues = Table.new(indexCount, 0)

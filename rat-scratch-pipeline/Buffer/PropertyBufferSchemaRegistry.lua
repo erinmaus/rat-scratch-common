@@ -47,6 +47,7 @@ local ShaderFragmentResourceType =
 
 --- @class RatScratch.Pipeline.Buffer.PropertyBufferSchemaRegistry.Build
 --- @field isActive boolean
+--- @field needsAdvance boolean
 --- @field phase "idle" | "buffer" | "schemas" | "root" | "done"
 --- @field resources table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 --- @field bufferResource RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>?
@@ -127,6 +128,7 @@ function PropertyBufferSchemaRegistry:new(category, pipelines)
 	self.needsRebuild = false
 	self.build = {
 		isActive = false,
+		needsAdvance = false,
 		phase = "idle",
 		resources = {},
 		bufferResource = nil,
@@ -135,7 +137,7 @@ function PropertyBufferSchemaRegistry:new(category, pipelines)
 	}
 end
 
---- @param definition table
+--- @param definition RatScratch.Pipeline.Buffer.PropertyBufferSchemaDefinition
 --- @return RatScratch.Pipeline.Buffer.PropertyBufferSchema
 function PropertyBufferSchemaRegistry:registerSchema(definition)
 	assert(
@@ -329,13 +331,9 @@ function PropertyBufferSchemaRegistry:getUniformsBuffer()
 	return self.uniformsBuffer
 end
 
---- @param schema string | RatScratch.Pipeline.Buffer.PropertyBufferSchema?
+--- @param schema string | RatScratch.Pipeline.Buffer.PropertyBufferSchema
 --- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
 function PropertyBufferSchemaRegistry:getSchemaVirtualShaders(schema)
-	if schema == nil then
-		return self.schemaVirtualShaders
-	end
-
 	schema = self:_getRegisteredSchema(schema)
 
 	local virtualPath = self:_getSchemaVirtualPath(schema)
@@ -436,6 +434,7 @@ function PropertyBufferSchemaRegistry:_loadSchema(schema)
 	self:_listenSchemaResource(resource)
 	build.pending[schema:getName()] = resource
 	build.pendingResources[resource] = true
+	build.needsAdvance = true
 end
 
 --- @private
@@ -466,6 +465,7 @@ function PropertyBufferSchemaRegistry:_finishLoad()
 	self:_listenSchemaResource(resource)
 	build.pending[self:_getRootVirtualPath()] = resource
 	build.pendingResources[resource] = true
+	build.needsAdvance = true
 end
 
 --- @private
@@ -514,6 +514,7 @@ function PropertyBufferSchemaRegistry:_beginBuild()
 	Table.clear(build.pendingResources)
 	build.bufferResource = nil
 	build.isActive = true
+	build.needsAdvance = true
 	build.phase = "buffer"
 	self.needsRebuild = false
 
@@ -570,6 +571,7 @@ do
 	--- @private
 	function PropertyBufferSchemaRegistry:_advanceBuild()
 		local build = self.build
+		build.needsAdvance = false
 
 		while true do
 			local progressed = false
@@ -621,6 +623,7 @@ function PropertyBufferSchemaRegistry:_onSchemaResourceEvent(event, resource)
 	local build = self.build
 
 	if build.isActive and build.pendingResources[resource] then
+		build.needsAdvance = true
 		return
 	end
 
@@ -661,10 +664,11 @@ function PropertyBufferSchemaRegistry:mergeVirtualShaders(
 		return false
 	end
 
-	ShaderPreprocessor.mergeVirtualShaders(
-		virtualShaders,
-		self:getSchemaVirtualShaders(schema)
-	)
+	local schemaVirtualShaders = schema ~= nil
+			and self:getSchemaVirtualShaders(schema)
+		or self.schemaVirtualShaders
+
+	ShaderPreprocessor.mergeVirtualShaders(virtualShaders, schemaVirtualShaders)
 
 	return true
 end
@@ -677,10 +681,12 @@ function PropertyBufferSchemaRegistry:mergeVirtualPaths(virtualPaths, schema)
 		return false
 	end
 
+	local schemaVirtualShaders = schema ~= nil
+			and self:getSchemaVirtualShaders(schema)
+		or self.schemaVirtualShaders
+
 	local virtualPathSources = {}
-	for filename, shaderFragmentResource in
-		pairs(self:getSchemaVirtualShaders(schema))
-	do
+	for filename, shaderFragmentResource in pairs(schemaVirtualShaders) do
 		virtualPathSources[filename] = {
 			source = shaderFragmentResource:get().source,
 			dependencies = ResourceLoader.getDependencies(
@@ -704,10 +710,11 @@ function PropertyBufferSchemaRegistry:_generateSchemaShaderVariable(schema)
 	for _, attribute in ipairs(format:getFormat()) do
 		local name = attribute.name
 		local scalarType = format:getScalarType(name)
+		local scalarByteSize = BufferFormat.getScalarSize(scalarType)
 		table.insert(fields, {
 			name = name,
 			type = format:getShaderType(name),
-			componentOffset = format:getByteOffset(name) / 4,
+			componentOffset = format:getByteOffset(name) / scalarByteSize,
 			componentCount = format:getCountOffset(name),
 			isFloat = scalarType == "float",
 			isSigned = scalarType == "int32",
@@ -822,8 +829,9 @@ function PropertyBufferSchemaRegistry:_refreshInstance(instance)
 end
 
 --- @private
+--- @return boolean
 function PropertyBufferSchemaRegistry:_refreshInstances()
-	self.uniformsBuffer:compact()
+	local relocated = self.uniformsBuffer:compact()
 
 	for index = 1, #self.dirtyInstancesByIndex do
 		self:_refreshInstance(self.dirtyInstancesByIndex[index])
@@ -833,20 +841,25 @@ function PropertyBufferSchemaRegistry:_refreshInstances()
 	Table.clear(self.dirtyInstances)
 
 	self.uniformsBuffer:flush()
+
+	return relocated
 end
 
+--- @return boolean
 function PropertyBufferSchemaRegistry:update()
 	if self.needsRebuild then
 		self:_beginBuild()
 	end
 
-	if self.build.isActive then
+	if self.build.isActive and self.build.needsAdvance then
 		self:_advanceBuild()
 	end
 
 	if next(self.dirtyInstances) ~= nil then
-		self:_refreshInstances()
+		return self:_refreshInstances()
 	end
+
+	return false
 end
 
 return PropertyBufferSchemaRegistry
