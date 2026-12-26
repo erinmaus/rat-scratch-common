@@ -8,6 +8,7 @@ local ResourceEvent = require("rat-scratch-resource").ResourceEvent
 local ShaderPreprocessor = require("rat-scratch-graphics").ShaderPreprocessor
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local PipelineBuffer = require("rat-scratch-pipeline.Buffer.PipelineBuffer")
+local Text = require("rat-scratch-common").Text
 local PropertyBufferSchema =
 	require("rat-scratch-pipeline.Buffer.PropertyBufferSchema")
 local PropertyBufferSchemaInstance =
@@ -87,6 +88,9 @@ PropertyBufferSchemaRegistry.SCHEMAS_TEMPLATE_FILENAME =
 
 PropertyBufferSchemaRegistry.DEFAULT_UNIFORMS_COUNT = 16 * 1024
 
+PropertyBufferSchemaRegistry.BUILTIN_SCHEMA_NAMESPACE = "builtin::"
+PropertyBufferSchemaRegistry.BUILTIN_SCHEMA_DEFAULT_NAME = "builtin::default"
+
 --- @param category string
 --- @param pipelines RatScratch.Pipeline.Pipelines
 function PropertyBufferSchemaRegistry:new(category, pipelines)
@@ -147,14 +151,29 @@ function PropertyBufferSchemaRegistry:registerSchema(definition)
 	)
 
 	local parent
-	if definition.extends ~= nil then
-		parent = self.schemasByName[definition.extends]
+	local extends = definition.extends
+
+	if
+		extends ~= nil
+		and extends
+			~= PropertyBufferSchemaRegistry.BUILTIN_SCHEMA_DEFAULT_NAME
+	then
+		assert(
+			not Text.startsWith(
+				extends,
+				PropertyBufferSchemaRegistry.BUILTIN_SCHEMA_NAMESPACE
+			),
+			"unknown builtin material '%s'",
+			extends
+		)
+
+		parent = self.schemasByName[extends]
 		assert(
 			parent ~= nil,
 			"thing '%s' extends '%s' but '%s' is not registered (register parents first)",
 			definition.name,
-			definition.extends,
-			definition.extends
+			extends,
+			extends
 		)
 
 		local visited = {}

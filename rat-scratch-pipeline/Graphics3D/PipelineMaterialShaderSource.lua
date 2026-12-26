@@ -1,4 +1,8 @@
+local PATH = ...
 local Object = require("rat-scratch-common").Object
+local Path = require("rat-scratch-common").Path
+local assert = require("rat-scratch-common").Debug.assert
+local RatScratchModule = require("lib.rat-scratch-module")
 
 --- @alias RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSourceType "light" | "vertex" | "fragment" | "shade" | "resolve"
 
@@ -60,8 +64,65 @@ function PipelineMaterialShaderSource:getResolveShaderSource()
 	return self.resolveSource or ""
 end
 
+--- @private
+--- @param sourceType string
+--- @param source string?
+function PipelineMaterialShaderSource._validateSource(sourceType, source)
+	if not source then
+		return
+	end
+
+	assert(
+		source ~= "",
+		"material %s shader source must not be empty (omit it for no source)",
+		sourceType
+	)
+
+	local resolvedSource = Path.resolve(
+		"",
+		source,
+		("%s/Shaders"):format(
+			RatScratchModule.getSelfPath("rat-scratch-graphics")
+		),
+		{
+			Pipeline = ("%s/Shaders"):format(
+				RatScratchModule.getSelfPath(PATH)
+			),
+		}
+	)
+
+	assert(
+		love.filesystem.exists(resolvedSource),
+		"material %s shader source '%s' does not exist (resolved '%s')",
+		sourceType,
+		source,
+		resolvedSource
+	)
+end
+
 --- @param shaderSourceDefinition RatScratch.Pipeline.Graphics3D.PipelineMaterialDefinitionShaderSource
 function PipelineMaterialShaderSource.fromDefinition(shaderSourceDefinition)
+	PipelineMaterialShaderSource._validateSource(
+		"vertex",
+		shaderSourceDefinition.vertex
+	)
+	PipelineMaterialShaderSource._validateSource(
+		"fragment",
+		shaderSourceDefinition.fragment
+	)
+	PipelineMaterialShaderSource._validateSource(
+		"light",
+		shaderSourceDefinition.light
+	)
+	PipelineMaterialShaderSource._validateSource(
+		"shade",
+		shaderSourceDefinition.shade
+	)
+	PipelineMaterialShaderSource._validateSource(
+		"resolve",
+		shaderSourceDefinition.resolve
+	)
+
 	return PipelineMaterialShaderSource(shaderSourceDefinition)
 end
 

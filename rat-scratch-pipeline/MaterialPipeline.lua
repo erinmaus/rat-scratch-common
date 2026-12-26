@@ -1,6 +1,7 @@
 local PATH = ...
 local assert = require("rat-scratch-common").Debug.assert
 local Object = require("rat-scratch-common").Object
+local Search = require("rat-scratch-common").Search
 local Table = require("rat-scratch-common").Table
 local Text = require("rat-scratch-common").Text
 local Pipeline = require("rat-scratch-pipeline.impl.Pipeline")
@@ -200,6 +201,12 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 ---   outputFormat: string,
 --- }
 
+--- @alias RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry {
+---   light: RatScratch.Pipeline.LightModel,
+---   material: RatScratch.Pipeline.Graphics3D.PipelineMaterial,
+---   properties: string[],
+--- }
+
 --- @class RatScratch.Pipeline.MaterialPipeline : RatScratch.Pipeline.impl.Pipeline
 --- @field private shaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, table<RatScratch.Pipeline.MaterialPipeline.ShaderTechnique, table<RatScratch.Pipeline.MaterialPipeline.ShaderType, RatScratch.Resource.Resource<love.Shader>>>>>
 --- @field private virtualShaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderPass, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>>
@@ -222,12 +229,23 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- @field private lightModelByMaterial table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModel>
 --- @field private lightModelInstances RatScratch.Pipeline.LightModelInstance[]
 --- @field private lightModelInstancesByLightModel table<RatScratch.Pipeline.LightModel, table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModelInstance>>
+--- @field private sortedLightModelInstanceEntries RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry[]
+--- @field private lightModelInstancesByKey table<RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry, RatScratch.Pipeline.LightModelInstance>
+--- @field private resolvedLightMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial>
 --- @field private materialLightModels table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, table<RatScratch.Pipeline.LightModel, true>>
 --- @field private computeShaders table<string, table<RatScratch.Pipeline.MaterialPipeline.ShaderStage, table<integer, RatScratch.Resource.Resource<love.Shader>>>>
 --- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.MaterialPipeline
 local MaterialPipeline = Object(Pipeline)
 
 MaterialPipeline.DEFAULT_LIGHT_MODEL_NAME = "PBR"
+
+MaterialPipeline.DEFAULT_LIGHT_MATERIAL = PipelineMaterial.fromDefinition({
+	name = "builtin::default",
+	passes = { "deferred", "forward" },
+	features = {},
+	uniforms = {},
+	properties = {},
+})
 
 MaterialPipeline.MATERIAL_INSTANCES_FORMAT = {
 	{ location = 0, name = "materialDefinitionIndex", format = "uint32" },
@@ -277,6 +295,9 @@ function MaterialPipeline:new(pipelines)
 
 	self.lightModelInstances = {}
 	self.lightModelInstancesByLightModel = {}
+	self.sortedLightModelInstanceEntries = {}
+	self.lightModelInstancesByKey = {}
+	self.resolvedLightMaterials = {}
 
 	self.computeShaders = {}
 
@@ -350,6 +371,24 @@ function MaterialPipeline:addMaterial(material)
 		"material with name %s already exists in material pipeline",
 		material:getName()
 	)
+
+	assert(
+		not Text.startsWith(
+			material:getName(),
+			PropertyBufferSchemaRegistry.BUILTIN_SCHEMA_NAMESPACE
+		),
+		"material name %s uses the reserved builtin:: namespace",
+		material:getName()
+	)
+
+	if material:getParentName() then
+		assert(
+			self:_resolveMaterialByName(material:getParentName()),
+			"material %s extends '%s' but it is not registered (register parents first)",
+			material:getName(),
+			material:getParentName()
+		)
+	end
 
 	assert(
 		material:getPropertyCount() > 0,
@@ -462,6 +501,37 @@ function MaterialPipeline:getParentMaterial(material)
 	return self:getMaterialByName(material:getParentName())
 end
 
+--- @private
+--- @param name string?
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial?
+function MaterialPipeline:_resolveMaterialByName(name)
+	if not name then
+		return nil
+	end
+
+	local material = self.materialsByName[name]
+	if material then
+		return material
+	end
+
+	if
+		Text.startsWith(
+			name,
+			PropertyBufferSchemaRegistry.BUILTIN_SCHEMA_NAMESPACE
+		)
+	then
+		assert(
+			name == PropertyBufferSchemaRegistry.BUILTIN_SCHEMA_DEFAULT_NAME,
+			"unknown builtin material '%s'",
+			name
+		)
+
+		material = MaterialPipeline.DEFAULT_LIGHT_MATERIAL
+	end
+
+	return material
+end
+
 --- @param definition RatScratch.Pipeline.LightModelDefinition
 function MaterialPipeline:registerLightModel(definition)
 	local lightModel = LightModel.fromDefinition(definition.model)
@@ -556,6 +626,28 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial
+function MaterialPipeline:_getResolvedLightMaterial(material)
+	local resolved = self.resolvedLightMaterials[material]
+	if resolved ~= nil then
+		return resolved
+	end
+
+	local result
+	if material:getShader():hasLightShader() then
+		result = material
+	else
+		local parent = self:_resolveMaterialByName(material:getParentName())
+		result = parent and self:_getResolvedLightMaterial(parent)
+			or MaterialPipeline.DEFAULT_LIGHT_MATERIAL
+	end
+
+	self.resolvedLightMaterials[material] = result
+	return result
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return table<string, boolean>
 function MaterialPipeline:_getMaterialProperties(material)
 	local properties = {}
@@ -570,10 +662,61 @@ function MaterialPipeline:_getMaterialProperties(material)
 		end
 
 		local parentName = currentMaterial:getParentName()
-		currentMaterial = parentName and self.materialsByName[parentName] or nil
+		currentMaterial = parentName and self:_resolveMaterialByName(parentName)
+			or nil
 	end
 
 	return properties
+end
+
+--- @private
+--- @param left RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry
+--- @param right RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry
+--- @return RatScratch.Common.Search.CompareResult
+function MaterialPipeline._compareLightModelInstanceEntry(left, right)
+	local lightCompare =
+		Text.compare(left.light:getName(), right.light:getName())
+	if lightCompare ~= 0 then
+		return lightCompare
+	end
+
+	local materialCompare =
+		Text.compare(left.material:getName(), right.material:getName())
+	if materialCompare ~= 0 then
+		return materialCompare
+	end
+
+	local leftProperties = left.properties
+	local rightProperties = right.properties
+	local count = math.min(#leftProperties, #rightProperties)
+
+	for index = 1, count do
+		local compare =
+			Text.compare(leftProperties[index], rightProperties[index])
+		if compare ~= 0 then
+			return compare
+		end
+	end
+
+	if #leftProperties == #rightProperties then
+		return 0
+	end
+
+	return #leftProperties < #rightProperties and -1 or 1
+end
+
+--- @private
+--- @param lightModel RatScratch.Pipeline.LightModel
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry
+function MaterialPipeline:_getLightModelInstanceEntry(lightModel, material)
+	local properties = self:_getOrderedMaterialProperties(material)
+
+	return {
+		light = lightModel,
+		material = self:_getResolvedLightMaterial(material),
+		properties = properties,
+	}
 end
 
 --- @private
@@ -583,13 +726,40 @@ function MaterialPipeline:_registerLightModelInstanceEntryPair(
 	material,
 	lightModel
 )
-	local properties = self:_getOrderedMaterialProperties(material)
+	local entry = self:_getLightModelInstanceEntry(lightModel, material)
+	local entries = self.sortedLightModelInstanceEntries
 
-	local index = #self.lightModelInstances + 1
-	local lightModelInstance =
-		LightModelInstance(lightModel, properties, index, material)
+	local entryIndex = Search.lessThanEqual(
+		entries,
+		entry,
+		MaterialPipeline._compareLightModelInstanceEntry
+	)
 
-	table.insert(self.lightModelInstances, lightModelInstance)
+	local existingEntry = entries[entryIndex]
+
+	local lightModelInstance
+	if
+		existingEntry
+		and MaterialPipeline._compareLightModelInstanceEntry(
+				existingEntry,
+				entry
+			)
+			== 0
+	then
+		lightModelInstance = self.lightModelInstancesByKey[existingEntry]
+	end
+
+	if not lightModelInstance then
+		local index = #self.lightModelInstances + 1
+		lightModelInstance =
+			LightModelInstance(entry.light, entry.properties, index, material)
+
+		table.insert(self.lightModelInstances, lightModelInstance)
+		table.insert(entries, entryIndex + 1, entry)
+		self.lightModelInstancesByKey[entry] = lightModelInstance
+
+		self:_registerMaterialLightModelPair(material, lightModel)
+	end
 
 	self.lightModelInstancesByLightModel[lightModel][material] =
 		lightModelInstance
@@ -643,6 +813,7 @@ function MaterialPipeline:_calculateMaterialReservedComponents(material)
 end
 
 --- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param materialIndex integer
 --- @param lightModel RatScratch.Pipeline.LightModel
 --- @return RatScratch.Pipeline.MaterialPipeline.MaterialFieldShaderVariables
@@ -923,7 +1094,7 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @return RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariables
+--- @return RatScratch.Pipeline.MaterialPipeline.MaterialLightModelShaderVariablesEntry
 function MaterialPipeline:_generateMaterialLightModelShaderVariables(material)
 	local lightModelProperties = self:getPipelineConfig()
 		:getLightModelProperties()
@@ -1487,16 +1658,17 @@ function MaterialPipeline:_verifyParents(material)
 			material:getName(),
 			currentMaterial:getName()
 		)
+
+		local parentName = currentMaterial:getParentName()
 		assert(
-			not currentMaterial:getParentName()
-				or self.materialsByName[currentMaterial:getParentName()],
+			not parentName or self:_resolveMaterialByName(parentName),
 			"material %s has missing parent (%s)",
 			currentMaterial:getName(),
-			currentMaterial:getParentName()
+			parentName
 		)
 
 		parents[currentMaterial] = true
-		currentMaterial = self.materialsByName[currentMaterial:getParentName()]
+		currentMaterial = self:_resolveMaterialByName(parentName)
 	end
 end
 
@@ -1504,13 +1676,14 @@ end
 --- @param a RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param b RatScratch.Pipeline.Graphics3D.PipelineMaterial
 function MaterialPipeline:_isAParentOfB(a, b)
-	local currentMaterial = self.materialsByName[b:getParentName()]
+	local currentMaterial = self:_resolveMaterialByName(b:getParentName())
 	while currentMaterial do
 		if currentMaterial == a then
 			return true
 		end
 
-		currentMaterial = self.materialsByName[currentMaterial:getParentName()]
+		currentMaterial =
+			self:_resolveMaterialByName(currentMaterial:getParentName())
 	end
 
 	return false
@@ -1542,10 +1715,11 @@ function MaterialPipeline:_generateMaterialsShaderVariables()
 
 	for _, material in ipairs(sortedMaterials) do
 		local shader = material:getShader()
+		local parentMaterial = self.materialsByName[material:getParentName()]
 
 		local materialInfo = {
 			name = material:getName(),
-			parent = material:getParentName() or "None",
+			parent = parentMaterial and parentMaterial:getName() or "None",
 			source = {
 				vertex = shader:hasVertexShader()
 						and shader:getVertexShaderSource()
@@ -1687,17 +1861,13 @@ function MaterialPipeline:_rebuildShadeTemplateShaders(
 )
 	local result = {}
 
-	local typesByLightModelName = {}
-
 	for materialIndex, material in ipairs(self.materialsByIndex) do
 		local lightModel = self.lightModelByMaterial[material]
 
 		local typesPath =
 			MaterialPipeline._getShadeTypesVirtualPath(lightModel:getName())
 
-		if not typesByLightModelName[typesPath] then
-			typesByLightModelName[typesPath] = true
-
+		if not result[typesPath] then
 			result[typesPath] = self:_rebuildMaterialTemplateShader(
 				"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
 				self:_getMaterialTemplateShaderConfig(
@@ -1726,6 +1896,42 @@ function MaterialPipeline:_rebuildShadeTemplateShaders(
 					schemaVirtualPaths
 				)
 			)
+	end
+
+	for lightModelInstanceIndex = 1, self:getLightModelInstanceCount() do
+		local lightModelInstance =
+			self:getLightModelInstanceByIndex(lightModelInstanceIndex)
+		local lightModel = lightModelInstance:getLightModel()
+		local material = lightModelInstance:getMaterial()
+
+		local typesPath =
+			MaterialPipeline._getShadeTypesVirtualPath(lightModel:getName())
+
+		if not result[typesPath] then
+			result[typesPath] = self:_rebuildMaterialTemplateShader(
+				"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
+				self:_getMaterialTemplateShaderConfig(baseConfig, {})
+			)
+		end
+
+		local propertiesPath = MaterialPipeline._getShadePropertiesVirtualPath(
+			lightModel:getName(),
+			material:getName()
+		)
+
+		if not result[propertiesPath] then
+			result[propertiesPath] = self:_rebuildMaterialTemplateShader(
+				"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
+				self:_getMaterialTemplateShaderConfig(
+					baseConfig,
+					self:_generateShadePropertiesShaderVariables(
+						material,
+						self.materialToIndex[material],
+						lightModel
+					)
+				)
+			)
+		end
 	end
 
 	return result
