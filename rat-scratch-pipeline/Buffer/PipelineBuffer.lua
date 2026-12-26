@@ -19,6 +19,7 @@ local PipelineBufferData = jit.status()
 --- @field private context RatScratch.Pipeline.Buffer.PipelineBufferContext
 --- @field private dirtyContext RatScratch.Pipeline.Buffer.PipelineBufferDirtyContext
 --- @field private data RatScratch.Pipeline.Buffer.PipelineBufferData
+--- @field private isBufferDirty boolean
 local PipelineBuffer = Object()
 
 --- @param format RatScratch.Graphics.Graphics3D.MeshFormatAttribute[]
@@ -39,15 +40,37 @@ function PipelineBuffer:new(format, flags, count)
 		self.context:getReservedCount(),
 		self.flags
 	)
+	self.isBufferDirty = false
 	self.dirtyContext = PipelineBufferDirtyContext()
 end
 
 function PipelineBuffer:getBuffer()
+	self:_ensureBuffer()
 	return self.buffer
 end
 
+--- @private
+function PipelineBuffer:_ensureBuffer()
+	if not self.isBufferDirty and self.buffer then
+		return
+	end
+
+	self.buffer = love.graphics.newBuffer(
+		self.format:getFormat(),
+		self.context:getReservedCount(),
+		self.flags
+	)
+	self.isBufferDirty = false
+
+	local count = self:getCount()
+	if count > 0 then
+		local index, spanCount = self:getIndexCount()
+		self.dirtyContext:dirty(index, spanCount)
+	end
+end
+
 function PipelineBuffer:getIsDirty()
-	return self.dirtyContext:getIsDirty()
+	return self.isBufferDirty or self.dirtyContext:getIsDirty()
 end
 
 function PipelineBuffer:getCount()
@@ -65,12 +88,8 @@ end
 --- @private
 --- @param event RatScratch.Pipeline.Buffer.PipelineBufferContextEvent
 function PipelineBuffer:_resize(event)
-	local newCount = event:getNewCount()
-
-	self.data:resize(newCount)
-	self.buffer =
-		love.graphics.newBuffer(self.format:getFormat(), newCount, self.flags)
-	self.dirtyContext:dirty(1, self:getCount())
+	self.data:resize(event:getNewCount())
+	self.isBufferDirty = true
 end
 
 function PipelineBuffer:compact()
@@ -221,6 +240,8 @@ function PipelineBuffer:set(instance, index, count, ...)
 end
 
 function PipelineBuffer:flush()
+	self:_ensureBuffer()
+
 	local count = self.dirtyContext:getDirtyRangeCount()
 	for j = 1, count do
 		local i, c = self.dirtyContext:getDirtyRangeIndexCount(j)
