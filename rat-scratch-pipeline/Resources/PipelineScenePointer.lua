@@ -62,10 +62,8 @@ function PipelineScenePointer:new(parent, pointer)
 		end
 	end
 
-	self.modifyID =
-		parent:listen(ResourceEvent.MODIFY, self._onParentModify, self)
-	self.releaseID =
-		parent:listen(ResourceEvent.RELEASE, self._onParentRelease, self)
+	parent:listen(ResourceEvent.MODIFY, self._onParentModify, self)
+	parent:listen(ResourceEvent.RELEASE, self._onParentRelease, self)
 end
 
 function PipelineScenePointer:getParent()
@@ -74,8 +72,8 @@ end
 
 function PipelineScenePointer:free()
 	Resource.free(self)
-	self.parent:silence(self.modifyID)
-	self.parent:silence(self.releaseID)
+	self.parent:silence(ResourceEvent.MODIFY, self._onParentModify, self)
+	self.parent:silence(ResourceEvent.RELEASE, self._onParentRelease, self)
 end
 
 --- @private
