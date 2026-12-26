@@ -2,6 +2,7 @@ local PATH = ...
 local assert = require("rat-scratch-common").Debug.assert
 local Object = require("rat-scratch-common").Object
 local Table = require("rat-scratch-common").Table
+local Text = require("rat-scratch-common").Text
 local Pipeline = require("rat-scratch-pipeline.impl.Pipeline")
 local PipelineBuffer = require("rat-scratch-pipeline.Buffer.PipelineBuffer")
 local PropertyBufferSchemaRegistry =
@@ -12,6 +13,7 @@ local ShaderFragmentResourceType =
 local ResourceEvent = require("rat-scratch-resource").ResourceEvent
 local Resource = require("rat-scratch-resource").Resource
 local LightModel = require("rat-scratch-pipeline.LightModel")
+local LightModelInstance = require("rat-scratch-pipeline.LightModelInstance")
 local PipelineMaterial =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterial")
 local PipelineMaterialInstance =
@@ -53,6 +55,8 @@ local json = require("lib.json")
 --- @field private lightModelsToIndex table<RatScratch.Pipeline.LightModel, integer>
 --- @field private defaultLightModelName string
 --- @field private reservedComponents table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
+--- @field private lightModelInstances RatScratch.Pipeline.LightModelInstance[]
+--- @field private lightModelInstancesByLightModel table<RatScratch.Pipeline.LightModel, table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModelInstance>>
 --- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.MaterialPipeline
 local MaterialPipeline = Object(Pipeline)
 
@@ -62,6 +66,7 @@ MaterialPipeline.MATERIAL_INSTANCES_FORMAT = {
 	{ location = 0, name = "materialDefinitionIndex", format = "uint32" },
 	{ location = 1, name = "alphaMode", format = "uint32" },
 	{ location = 2, name = "propertyIndexCount", format = "uint32vec2" },
+	{ location = 3, name = "lightModelInstanceIndex", format = "uint32" },
 }
 
 MaterialPipeline.DEFAULT_MATERIAL_INSTANCES_COUNT = 1024
@@ -86,6 +91,9 @@ function MaterialPipeline:new(pipelines)
 		{ shaderstorage = true },
 		MaterialPipeline.DEFAULT_MATERIAL_INSTANCES_COUNT
 	)
+
+	self.lightModelInstances = {}
+	self.lightModelInstancesByLightModel = {}
 
 	self.virtualShadersDirty = true
 	self.materialIndexesDirty = true
@@ -155,6 +163,12 @@ function MaterialPipeline:addMaterial(material)
 	self.materialToIndex[material] = #self.materialsByIndex
 	self.materialsByName[material:getName()] = material
 
+	assert(
+		material:getPropertyCount() > 0,
+		"material %s declares no properties",
+		material:getName()
+	)
+
 	local lightModelProperties = self:getPipelineConfig()
 		:getLightModelProperties()
 
@@ -168,7 +182,18 @@ function MaterialPipeline:addMaterial(material)
 		)
 	end
 
-	local lightModel = self:getLightModel(self.defaultLightModelName)
+	local defaultLightModel = self:getLightModel(self.defaultLightModelName)
+
+	for i = 1, material:getPropertyCount() do
+		local property = material:getProperty(i)
+		assert(
+			defaultLightModel:hasProperty(property),
+			"material %s declares property '%s' not supported by default light model '%s'",
+			material:getName(),
+			property,
+			defaultLightModel:getName()
+		)
+	end
 
 	local schema = self.propertySchemas:registerSchema(
 		self:_getMaterialSchemaDefinition(material)
@@ -181,6 +206,12 @@ function MaterialPipeline:addMaterial(material)
 	self.virtualShadersDirty = true
 	self.materialIndexesDirty = true
 	self.materialsDirty = true
+
+	for _, lightModel in ipairs(self.lightModels) do
+		if lightModel:isMaterialCompatible(material) then
+			self:_registerLightModelInstanceEntryPair(material, lightModel)
+		end
+	end
 end
 
 --- @private
@@ -223,6 +254,14 @@ function MaterialPipeline:registerLightModel(definition)
 	table.insert(self.lightModels, lightModel)
 	self.lightModelsByName[lightModel:getName()] = lightModel
 	self.lightModelsToIndex[lightModel] = #self.lightModels
+
+	self.lightModelInstancesByLightModel[lightModel] = {}
+
+	for _, material in ipairs(self.materialsByIndex) do
+		if lightModel:isMaterialCompatible(material) then
+			self:_registerLightModelInstanceEntryPair(material, lightModel)
+		end
+	end
 end
 
 --- @return integer
@@ -245,6 +284,72 @@ function MaterialPipeline:getLightModel(name)
 	assert(lightModel, "unknown light model '%s'", name)
 
 	return lightModel
+end
+
+--- @return integer
+function MaterialPipeline:getLightModelInstanceCount()
+	return #self.lightModelInstances
+end
+
+--- @param index integer
+--- @return RatScratch.Pipeline.LightModelInstance
+function MaterialPipeline:getLightModelInstanceByIndex(index)
+	return self.lightModelInstances[index]
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param lightModel RatScratch.Pipeline.LightModel
+--- @return RatScratch.Pipeline.LightModelInstance?
+function MaterialPipeline:getLightModelInstance(material, lightModel)
+	local instances = self.lightModelInstancesByLightModel[lightModel]
+	return instances and instances[material] or nil
+end
+
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param lightModel RatScratch.Pipeline.LightModel
+--- @return integer?
+function MaterialPipeline:getLightModelInstanceIndex(material, lightModel)
+	local lightModelInstance = self:getLightModelInstance(material, lightModel)
+	return lightModelInstance and lightModelInstance:getIndex()
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param properties string[]
+function MaterialPipeline:_fillMaterialProperties(material, properties)
+	local propertyCount = material:getPropertyCount()
+
+	for index = 1, propertyCount do
+		properties[index] = material:getProperty(index)
+	end
+
+	Table.sort(properties, 1, propertyCount, Text.compare)
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param lightModel RatScratch.Pipeline.LightModel
+function MaterialPipeline:_registerLightModelInstanceEntryPair(
+	material,
+	lightModel
+)
+	local properties = Table.new(material:getPropertyCount())
+	self:_fillMaterialProperties(material, properties)
+
+	local lightModelInstance = LightModelInstance(
+		lightModel,
+		properties,
+		#self.lightModelInstances + 1,
+		material
+	)
+
+	table.insert(self.lightModelInstances, lightModelInstance)
+
+	self.lightModelInstancesByLightModel[lightModel][material] =
+		lightModelInstance
+
+	self.materialIndexesDirty = true
 end
 
 --- @param material string | RatScratch.Pipeline.Graphics3D.PipelineMaterial
