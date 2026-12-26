@@ -401,6 +401,7 @@ function PipelineBufferContext:resize(instance, newCount)
 		freeInstance[1], freeInstance[2] = i + newCount, c - (newCount - count)
 		instanceInfo[2] = newCount
 		self:_recalculateBounds()
+		self.count = self.count + (newCount - count)
 	end
 
 	local pointer = self.instanceToPointer[instance]
@@ -408,7 +409,6 @@ function PipelineBufferContext:resize(instance, newCount)
 		pointer:move()
 	end
 
-	self.count = self.count + (newCount - count)
 	return self:getIndexCount(instance)
 end
 
