@@ -9,11 +9,13 @@ local ResourceEvent = require("rat-scratch-resource.ResourceEvent")
 --- @field private id integer
 --- @field private value T
 --- @field private gcHandle userdata
+--- @field private isAllocated boolean
 local Resource = Object()
 
 --- @param id integer
 function Resource:new(id)
 	self.id = id
+	self.isAllocated = true
 	self.gcHandle = newproxy(true)
 
 	getmetatable(self.gcHandle).__gc = function()
@@ -25,10 +27,19 @@ end
 EventSource.mixin(Resource)
 
 function Resource:free()
+	if not self.isAllocated then
+		return
+	end
+
+	self.isAllocated = false
 	self:getEventSource():process(ResourceEvent.fromFree())
 end
 
 function Resource:release()
+	if self.value == nil then
+		return
+	end
+
 	self.value = nil
 	self:getEventSource():process(ResourceEvent.fromRelease())
 end
