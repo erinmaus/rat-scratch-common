@@ -562,15 +562,15 @@ end
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param lightModel RatScratch.Pipeline.LightModel
-function MaterialPipeline:_registerLightModelInstanceEntryPair(material, lightModel)
+function MaterialPipeline:_registerLightModelInstanceEntryPair(
+	material,
+	lightModel
+)
 	local properties = self:_getOrderedMaterialProperties(material)
 
-	local lightModelInstance = LightModelInstance(
-		lightModel,
-		properties,
-		#self.lightModelInstances + 1,
-		material
-	)
+	local index = #self.lightModelInstances + 1
+	local lightModelInstance =
+		LightModelInstance(lightModel, properties, index, material)
 
 	table.insert(self.lightModelInstances, lightModelInstance)
 
@@ -1086,7 +1086,9 @@ end
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables[]
-function MaterialPipeline:_generateMaterialBuildFunctionsShaderVariables(material)
+function MaterialPipeline:_generateMaterialBuildFunctionsShaderVariables(
+	material
+)
 	local outputs = { position = true }
 
 	local vertexOutputCount = material:getVertexOutputCount()
@@ -1208,41 +1210,37 @@ function MaterialPipeline:_generateShadeShaderVariables(material)
 end
 
 --- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param lightModel RatScratch.Pipeline.LightModel
 --- @return { name: string, path: { properties: string, evaluate: string } }[]
-function MaterialPipeline:_generateLightShaderMaterials(lightModel)
-	local materials = {}
-
-	for _, material in ipairs(self.materialsByIndex) do
-		if self.lightModelByMaterial[material] == lightModel then
-			table.insert(materials, {
-				name = material:getName(),
-				path = {
-					properties = MaterialPipeline._getShadePropertiesIncludePath(
-						lightModel:getName(),
-						material:getName()
-					),
-					evaluate = MaterialPipeline._getMaterialLightModelIncludePath(
-						material:getName(),
-						lightModel:getName()
-					),
-				},
-			})
-		end
-	end
-
-	return materials
+function MaterialPipeline:_generateLightShaderMaterials(material, lightModel)
+	return {
+		{
+			name = material:getName(),
+			path = {
+				properties = MaterialPipeline._getShadePropertiesIncludePath(
+					lightModel:getName(),
+					material:getName()
+				),
+				evaluate = MaterialPipeline._getMaterialLightModelIncludePath(
+					material:getName(),
+					lightModel:getName()
+				),
+			},
+		},
+	}
 end
 
 --- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param lightModel RatScratch.Pipeline.LightModel
 --- @return RatScratch.Pipeline.MaterialPipeline.LightShaderVariables
-function MaterialPipeline:_generateLightShaderVariables(lightModel)
+function MaterialPipeline:_generateLightShaderVariables(material, lightModel)
 	return {
 		typesPath = MaterialPipeline._getShadeTypesIncludePath(
 			lightModel:getName()
 		),
-		materials = self:_generateLightShaderMaterials(lightModel),
+		materials = self:_generateLightShaderMaterials(material, lightModel),
 		attachments = self:_generateGBufferAttachmentShaderVariables(),
 		outputFormat = self:getPipelineConfig()
 			:getLightModelProperties()
@@ -1957,8 +1955,13 @@ end
 function MaterialPipeline:_rebuildLightShaders(qualityPreset, baseConfig)
 	local result = {}
 
-	for lightModelIndex, lightModel in ipairs(self.lightModels) do
-		local variables = self:_generateLightShaderVariables(lightModel)
+	for lightModelInstanceIndex = 1, self:getLightModelInstanceCount() do
+		local lightModelInstance =
+			self:getLightModelInstanceByIndex(lightModelInstanceIndex)
+		local material = lightModelInstance:getMaterial()
+		local lightModel = lightModelInstance:getLightModel()
+		local variables =
+			self:_generateLightShaderVariables(material, lightModel)
 		local virtualPaths = self:_getShaderVirtualPaths(
 			self.virtualShaders.deferred,
 			self.virtualShaders.shade
@@ -1970,16 +1973,20 @@ function MaterialPipeline:_rebuildLightShaders(qualityPreset, baseConfig)
 			lightModel:getName()
 		)
 
-		result[lightModelIndex] = self:getPipelineRuntime():loadComputeShader(
-			"@Pipeline/Base/Opaque/Light.compute.glsl",
-			qualityPreset,
-			{
-				rootPath = baseConfig.rootPath,
-				rootPaths = baseConfig.rootPaths,
-				virtualPaths = virtualPaths,
-				variables = variables,
-			}
-		)
+		result[lightModelInstanceIndex] = self:getPipelineRuntime()
+			:loadComputeShader(
+				"@Pipeline/Base/Opaque/Light.compute.glsl",
+				qualityPreset,
+				{
+					rootPath = baseConfig.rootPath,
+					rootPaths = baseConfig.rootPaths,
+					virtualPaths = virtualPaths,
+					variables = self:_generateLightShaderVariables(
+						lightModelInstance:getMaterial(),
+						lightModelInstance:getLightModel()
+					),
+				}
+			)
 	end
 
 	return result
@@ -2086,7 +2093,7 @@ end
 function MaterialPipeline:_validateShaderCompatibility(qualityPreset, stage)
 	local threadgroupSize
 	local count = stage == "shade" and self:getMaterialCount()
-		or self:getLightModelCount()
+		or self:getLightModelInstanceCount()
 
 	for index = 1, count do
 		local shaderResource =
@@ -2209,12 +2216,19 @@ end
 
 --- @param qualityPreset string
 --- @param stage RatScratch.Pipeline.MaterialPipeline.ShaderStage
---- @param materialIndex integer
+--- @param lightModelInstanceIndex integer
 --- @return RatScratch.Resource.Resource<love.Shader>?
-function MaterialPipeline:getComputeShader(qualityPreset, stage, materialIndex)
+function MaterialPipeline:getComputeShader(
+	qualityPreset,
+	stage,
+	lightModelInstanceIndex
+)
 	local shaders = self.computeShaders[qualityPreset]
 
-	return shaders and shaders[stage] and shaders[stage][materialIndex] or nil
+	return shaders
+			and shaders[stage]
+			and shaders[stage][lightModelInstanceIndex]
+		or nil
 end
 
 MaterialPipeline.DUMMY_SHADER_RESOURCE = Resource(-1)

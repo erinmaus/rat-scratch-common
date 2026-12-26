@@ -36,7 +36,7 @@ restrict readonly buffer rat_LightModelInstancePixelCountsBuffer
 };
 
 uniform uint rat_CameraCount;
-uniform uint rat_LightModelIndex;
+uniform uint rat_LightModelInstanceIndex;
 
 uniform sampler2DArray rat_DepthTexture;
 
@@ -49,7 +49,7 @@ void computemain()
 {
 	uint entryIndex = gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * gl_NumWorkGroups.x * gl_WorkGroupSize.x;
 
-	RatScratchPipelinePixelCounts counts = rat_LightModelInstancePixelCounts[rat_LightModelIndex];
+	RatScratchPipelinePixelCounts counts = rat_LightModelInstancePixelCounts[rat_LightModelInstanceIndex];
 	uint entryBase = counts.offset;
 	uint entryCount = counts.currentCount;
 

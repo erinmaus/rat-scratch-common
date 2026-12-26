@@ -10,19 +10,9 @@ void ratLightImplLoadMaterialProperties(uint materialDefinitionIndex,
 										ivec3 pixel,
 										out RatScratchPipelineMaterialProperties properties)
 {
-	switch (materialDefinitionIndex)
-	{
 <% for _, material in ipairs(materials) do %>
-
-	case RAT_SCRATCH_<%- Text.camelCaseToUpperSnakeCase(material.name) -%>_MATERIAL_ID:
-		ratLoad<%- material.name -%>Properties(pixel, properties);
-		break;
-
+	ratLoad<%- material.name -%>Properties(pixel, properties);
 <% end %>
-	default:
-		properties.albedo = vec4(0.0);
-		break;
-	}
 }
 
 void ratLightImplEvaluateMaterial(uint materialDefinitionIndex,
@@ -30,17 +20,7 @@ void ratLightImplEvaluateMaterial(uint materialDefinitionIndex,
 								  in RatScratchPipelineMaterialProperties properties,
 								  out RatScratchPipelineLightModelOutput result)
 {
-	switch (materialDefinitionIndex)
-	{
 <% for _, material in ipairs(materials) do %>
-
-	case RAT_SCRATCH_<%- Text.camelCaseToUpperSnakeCase(material.name) -%>_MATERIAL_ID:
-		ratEvaluate<%- material.name -%>Material(lightModelInput, properties, result);
-		break;
-
+	ratEvaluateMaterial(lightModelInput, properties, result);
 <% end %>
-	default:
-		result.color = vec4(0.0);
-		break;
-	}
 }
