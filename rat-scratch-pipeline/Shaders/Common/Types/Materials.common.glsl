@@ -14,4 +14,5 @@ struct RatScratchPipelineMaterialDefinition
 {
 	uint lightModelIndex;
 	uint reservedComponents;
+	uint maskMaterialDefinitionIndex;
 };

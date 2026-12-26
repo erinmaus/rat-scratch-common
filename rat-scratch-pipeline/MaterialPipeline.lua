@@ -300,7 +300,10 @@ MaterialPipeline.DEFAULT_MATERIAL_DEFINITIONS_COUNT = 1024
 MaterialPipeline.MATERIAL_DEFINITIONS_FORMAT = {
 	{ location = 0, name = "lightModelIndex", format = "uint32" },
 	{ location = 1, name = "reservedComponents", format = "uint32" },
+	{ location = 2, name = "maskMaterialDefinitionIndex", format = "uint32" },
 }
+
+MaterialPipeline.MASK_MATERIAL_NONE = 0xFFFFFFFF
 
 --- @param pipelines RatScratch.Pipeline.Pipelines
 function MaterialPipeline:new(pipelines)
@@ -472,10 +475,34 @@ function MaterialPipeline:addMaterial(material)
 		)
 	end
 
+	local maskMaterial = self:getResolvedMaskMaterial(material)
+	if maskMaterial and maskMaterial ~= material then
+		local vertexOutputs = {}
+		for vertexOutputIndex = 1, material:getVertexOutputCount() do
+			local output = material:getVertexOutput(vertexOutputIndex)
+			vertexOutputs[output] = true
+		end
+
+		for vertexOutputIndex = 1, maskMaterial:getVertexOutputCount() do
+			local output = maskMaterial:getVertexOutput(vertexOutputIndex)
+			assert(
+				vertexOutputs[output],
+				"material %s inherits mask from '%s' but does not declare vertex output '%s'",
+				material:getName(),
+				maskMaterial:getName(),
+				output
+			)
+		end
+	end
+
 	self.materials[material] = true
 	table.insert(self.materialsByIndex, material)
 	self.materialToIndex[material] = #self.materialsByIndex
 	self.materialsByName[material:getName()] = material
+
+	local maskMaterialDefinitionIndex = maskMaterial
+			and (self.materialToIndex[maskMaterial] - 1)
+		or MaterialPipeline.MASK_MATERIAL_NONE
 
 	self.lightModelByMaterial[material] = defaultLightModel
 	self:_registerMaterialLightModelPair(material, defaultLightModel)
@@ -486,7 +513,8 @@ function MaterialPipeline:addMaterial(material)
 		1,
 		1,
 		self.lightModelsToIndex[defaultLightModel] - 1,
-		self:_calculateMaterialReservedComponents(material)
+		self:_calculateMaterialReservedComponents(material),
+		maskMaterialDefinitionIndex
 	)
 
 	local schema = self.propertySchemas:registerSchema(
@@ -672,15 +700,19 @@ function MaterialPipeline:getResolvedMaskMaterial(material)
 		return resolved or nil
 	end
 
+	local result
 	if material:getShader():hasMaskShader() then
-		self.resolvedMaskMaterials[material] = material
-		return material
+		result = material
+	else
+		local parent = self:_resolveMaterialByName(material:getParentName())
+		result = parent and self:getResolvedMaskMaterial(parent)
 	end
 
-	local parent = self:_resolveMaterialByName(material:getParentName())
-	local parentResolved = parent and self:getResolvedMaskMaterial(parent)
-	self.resolvedMaskMaterials[material] = parentResolved or false
-	return parentResolved
+	if self.materials[material] then
+		self.resolvedMaskMaterials[material] = result or false
+	end
+
+	return result
 end
 
 --- @private
