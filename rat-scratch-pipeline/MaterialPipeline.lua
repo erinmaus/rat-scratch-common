@@ -253,6 +253,7 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 ---   light: RatScratch.Pipeline.LightModel,
 ---   material: RatScratch.Pipeline.Graphics3D.PipelineMaterial,
 ---   properties: string[],
+---   instance: RatScratch.Pipeline.LightModelInstance,
 --- }
 
 --- @class RatScratch.Pipeline.MaterialPipeline : RatScratch.Pipeline.impl.Pipeline
@@ -279,7 +280,6 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 --- @field private lightModelInstances RatScratch.Pipeline.LightModelInstance[]
 --- @field private lightModelInstancesByLightModel table<RatScratch.Pipeline.LightModel, table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModelInstance>>
 --- @field private sortedLightModelInstanceEntries RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry[]
---- @field private lightModelInstancesByKey table<RatScratch.Pipeline.MaterialPipeline.LightModelInstanceEntry, RatScratch.Pipeline.LightModelInstance>
 --- @field private resolvedLightMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial>
 --- @field private resolvedMaskMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial | false>
 --- @field private materialLightModels table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, table<RatScratch.Pipeline.LightModel, true>>
@@ -367,7 +367,6 @@ function MaterialPipeline:new(pipelines)
 	self.lightModelInstances = {}
 	self.lightModelInstancesByLightModel = {}
 	self.sortedLightModelInstanceEntries = {}
-	self.lightModelInstancesByKey = {}
 	self.resolvedLightMaterials = {}
 	self.resolvedMaskMaterials = {}
 
@@ -535,7 +534,6 @@ function MaterialPipeline:addMaterial(material)
 		or MaterialPipeline.MASK_MATERIAL_NONE
 
 	self.lightModelByMaterial[material] = defaultLightModel
-	self:_registerMaterialLightModelPair(material, defaultLightModel)
 
 	local reservedComponents =
 		self:_calculateMaterialReservedComponents(material)
@@ -890,17 +888,20 @@ function MaterialPipeline:_registerLightModelInstanceEntryPair(
 			)
 			== 0
 	then
-		lightModelInstance = self.lightModelInstancesByKey[existingEntry]
+		lightModelInstance = existingEntry.instance
 	end
 
 	if not lightModelInstance then
-		local index = #self.lightModelInstances + 1
-		lightModelInstance =
-			LightModelInstance(entry.light, entry.properties, index, material)
+		lightModelInstance = LightModelInstance(
+			entry.light,
+			entry.properties,
+			#self.lightModelInstances + 1,
+			material
+		)
+		entry.instance = lightModelInstance
 
 		table.insert(self.lightModelInstances, lightModelInstance)
 		table.insert(entries, entryIndex + 1, entry)
-		self.lightModelInstancesByKey[entry] = lightModelInstance
 
 		self:_registerMaterialLightModelPair(material, lightModel)
 	end
@@ -1572,7 +1573,9 @@ end
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @return RatScratch.Pipeline.MaterialPipeline.VertexBuildFunctionShaderVariables[]
-function MaterialPipeline:_generateMaterialBuildFunctionsShaderVariables(material)
+function MaterialPipeline:_generateMaterialBuildFunctionsShaderVariables(
+	material
+)
 	local outputs = { position = true }
 
 	local vertexOutputCount = material:getVertexOutputCount()
@@ -1921,7 +1924,6 @@ function MaterialPipeline:newMaterialInstance(material, lightModelName)
 	self.materialInstancesBuffer:register(materialInstance, 1)
 	table.insert(self.materialInstancesByIndex, materialInstance)
 	self:_rebuildMaterialInstanceUniforms(materialInstance)
-	self:_registerMaterialLightModelPair(material, lightModel)
 
 	return materialInstance
 end
