@@ -1,3 +1,5 @@
+const uint RAT_SCRATCH_PIPELINE_SORT_KEY_BIT_COUNT = 32u;
+
 struct RatScratchPipelineSortedCluster
 {
 	uint depthKey;

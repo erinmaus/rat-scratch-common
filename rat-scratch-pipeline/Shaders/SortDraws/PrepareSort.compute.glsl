@@ -4,6 +4,7 @@ layout(local_size_x = 64) in;
 
 #include "@Pipeline/Common/Types/Indirect.common.glsl"
 #include "@Pipeline/Common/Buffers/Draw.common.glsl"
+#include "@Pipeline/Common/Buffers/Materials.common.glsl"
 #include "./Buffers.common.glsl"
 
 restrict readonly buffer rat_DrawsBuffer
@@ -19,6 +20,7 @@ restrict readonly buffer rat_IndirectDrawsBuffer
 shared uint rat_SharedDrawCount;
 
 uniform float rat_DepthSign;
+uniform uint rat_MaterialBits;
 
 void computemain()
 {
@@ -42,13 +44,31 @@ void computemain()
 	mat4 localTransform = rat_Models[draw.modelIndex].localTransform;
 
 	mat4 viewWorldLocalTransform = viewTransform * worldTransform * localTransform;
-	vec4 clusterPosition =
-		viewWorldLocalTransform * vec4(rat_MeshClusters[draw.clusterIndex].center, 1.0);
+	vec4 clusterPosition = viewWorldLocalTransform * vec4(rat_MeshClusters[draw.clusterIndex].center, 1.0);
 
 	float depthValue = rat_DepthSign * clusterPosition.z;
 	uint depthKey = depthToDepthKey(depthValue);
 
-	rat_SortedClusterElements[drawIndex].depthKey = depthKey;
+	uint key = depthKey;
+	if (rat_MaterialBits > 0u)
+	{
+		RatScratchPipelineMeshInstance meshInstance = rat_MeshInstances[draw.meshInstanceIndex];
+		uint materialInstanceIndex = meshInstance.materialInstanceIndex;
+		RatScratchPipelineMaterialInstance materialInstance = rat_MaterialInstances[materialInstanceIndex];
+		uint maskMaterialDefinitionIndex =
+			rat_MaterialDefinitions[materialInstance.materialDefinitionIndex].maskMaterialDefinitionIndex;
+		if (rat_MaterialBits >= RAT_SCRATCH_PIPELINE_SORT_KEY_BIT_COUNT)
+		{
+			key = maskMaterialDefinitionIndex;
+		}
+		else
+		{
+			key = (maskMaterialDefinitionIndex << (RAT_SCRATCH_PIPELINE_SORT_KEY_BIT_COUNT - rat_MaterialBits)) |
+				  (depthKey >> rat_MaterialBits);
+		}
+	}
+
+	rat_SortedClusterElements[drawIndex].depthKey = key;
 	rat_SortedClusterElements[drawIndex].drawIndex = drawIndex;
 	rat_SortedClusterElements[drawIndex].depthValue = depthValue;
 }

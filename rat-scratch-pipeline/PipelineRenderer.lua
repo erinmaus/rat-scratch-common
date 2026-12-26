@@ -1,5 +1,6 @@
 local Object = require("rat-scratch-common").Object
 local assert = require("rat-scratch-common").Debug.assert
+local Common = require("rat-scratch-math").Common
 local AnimationPipeline = require("rat-scratch-pipeline.AnimationPipeline")
 local DrawPipeline = require("rat-scratch-pipeline.DrawPipeline")
 local LightPipeline = require("rat-scratch-pipeline.LightPipeline")
@@ -15,6 +16,7 @@ local OpaqueBinResult = require("rat-scratch-pipeline.OpaqueBinResult")
 local PostProcess = require("rat-scratch-pipeline.PostProcess")
 local ReflectionProbePipeline =
 	require("rat-scratch-pipeline.ReflectionProbePipeline")
+local SortedCullResult = require("rat-scratch-pipeline.SortedCullResult")
 
 --- @class RatScratch.Pipeline.PipelineRenderer : RatScratch.Common.BaseObject
 --- @field private pipelineRuntime RatScratch.Pipeline.PipelineRuntime
@@ -442,6 +444,18 @@ end
 
 PipelineRenderer.SORT_SIGN_FORWARD = 1
 PipelineRenderer.SORT_SIGN_DEFERRED = -1
+PipelineRenderer.SORT_KEY_BIT_COUNT = 32
+
+--- @private
+--- @param materialCount integer must be >= 1
+--- @return integer
+function PipelineRenderer._getMaterialBitCount(materialCount)
+	if materialCount > 2 ^ (PipelineRenderer.SORT_KEY_BIT_COUNT - 1) then
+		return PipelineRenderer.SORT_KEY_BIT_COUNT
+	end
+
+	return Common.countMSB(Common.nextPowerOfTwo(materialCount)) - 1
+end
 
 --- @private
 --- @param result RatScratch.Pipeline.SortedCullResult
@@ -504,6 +518,17 @@ function PipelineRenderer:_prepareSort(qualityPreset, scene, result)
 
 	if shader:hasUniform("rat_DepthSign") then
 		shader:send("rat_DepthSign", result:getSign())
+	end
+
+	local materialBits = 0
+	if result:getSortMode() == SortedCullResult.SORT_MODE_MATERIAL_DEPTH then
+		materialBits = PipelineRenderer._getMaterialBitCount(
+			self.world:getPipeline(MaterialPipeline):getMaterialCount()
+		)
+	end
+
+	if shader:hasUniform("rat_MaterialBits") then
+		shader:send("rat_MaterialBits", materialBits)
 	end
 
 	if shader:hasUniform("rat_IndirectDrawsBuffer") then

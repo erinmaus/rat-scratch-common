@@ -256,7 +256,8 @@ function demo.load()
 	demo.maskSortedCullResult = SortedCullResult(
 		demo.filteredCullResult,
 		FilteredCullResult.MASK_PASS_INDIRECT_BUFFER_INDEX,
-		SortedCullResult.SORT_SIGN_MASK
+		SortedCullResult.SORT_SIGN_MASK,
+		SortedCullResult.SORT_MODE_MATERIAL_DEPTH
 	)
 
 	demo.visibilityRenderPass = VisibilityRenderPass()

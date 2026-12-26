@@ -1,4 +1,5 @@
 local Object = require("rat-scratch-common").Object
+local assert = require("rat-scratch-common").Debug.assert
 local Draw = require("rat-scratch-pipeline.Draw")
 local IndirectDispatch = require("rat-scratch-pipeline.IndirectDispatch")
 
@@ -7,12 +8,16 @@ local IndirectDispatch = require("rat-scratch-pipeline.IndirectDispatch")
 --- @field private drawsBuffer love.GraphicsBuffer
 --- @field private sortDepthBuffer love.GraphicsBuffer
 --- @field private sortDepthScratchBuffer love.GraphicsBuffer
---- @overload fun(cullResult: RatScratch.Pipeline.FilteredCullResult, index: integer, sign: -1 | 1): RatScratch.Pipeline.SortedCullResult
+--- @field private sortMode integer
+--- @overload fun(cullResult: RatScratch.Pipeline.FilteredCullResult, index: integer, sign: -1 | 1, sortMode?: integer): RatScratch.Pipeline.SortedCullResult
 local SortedCullResult = Object()
 
 SortedCullResult.SORT_SIGN_OPAQUE = -1
 SortedCullResult.SORT_SIGN_BLEND = 1
 SortedCullResult.SORT_SIGN_MASK = -1
+
+SortedCullResult.SORT_MODE_DEPTH = 0
+SortedCullResult.SORT_MODE_MATERIAL_DEPTH = 1
 
 SortedCullResult.SORT_CLUSTER_FORMAT = {
 	{ location = 0, name = "depthKey", format = "uint32" },
@@ -23,10 +28,20 @@ SortedCullResult.SORT_CLUSTER_FORMAT = {
 --- @param cullResult RatScratch.Pipeline.FilteredCullResult
 --- @param index integer
 --- @param sign -1 | 1
-function SortedCullResult:new(cullResult, index, sign)
+--- @param sortMode? integer
+function SortedCullResult:new(cullResult, index, sign, sortMode)
+	sortMode = sortMode or SortedCullResult.SORT_MODE_DEPTH
+	assert(
+		sortMode == SortedCullResult.SORT_MODE_DEPTH
+			or sortMode == SortedCullResult.SORT_MODE_MATERIAL_DEPTH,
+		"sort mode must be SORT_MODE_DEPTH or SORT_MODE_MATERIAL_DEPTH, got %s",
+		sortMode
+	)
+
 	self.cullResult = cullResult
 	self.index = index
 	self.sign = sign
+	self.sortMode = sortMode
 
 	self.indirectDispatchBuffer = love.graphics.newBuffer(
 		IndirectDispatch.INDIRECT_DISPATCH_FORMAT,
@@ -41,6 +56,11 @@ end
 
 function SortedCullResult:getSign()
 	return self.sign
+end
+
+--- @return integer
+function SortedCullResult:getSortMode()
+	return self.sortMode
 end
 
 --- @return love.GraphicsBuffer
