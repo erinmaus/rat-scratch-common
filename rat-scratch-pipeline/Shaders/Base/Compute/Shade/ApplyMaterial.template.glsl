@@ -6,7 +6,7 @@ void ratApplyNoneMaterial(in RatScratchPipelineVertexOutput fragment, in RatScra
 {
 }
 
-<% for _, ancestor in ipairs(material.ancestors.apply) do %>
+<% for _, ancestor in ipairs(material.ancestors.shade.apply) do %>
 #define ratApplyMaterial ratApply<%- ancestor.name -%>MaterialImpl
 #define ratApplyParentMaterial <%- ancestor.parent and ("ratApply%sMaterial"):format(ancestor.parent) or "ratApplyNoneMaterial" -%>
 

@@ -5,7 +5,7 @@ void ratApplyNoneMask(in RatScratchPipelineVertexOutput vertexOutput,
 	// Nothing.
 }
 
-<% for _, ancestor in ipairs(material.ancestors.apply) do -%>
+<% for _, ancestor in ipairs(material.ancestors.mask.apply) do -%>
 #define ratApplyMaskMaterial ratApply<%- ancestor.name -%>MaskImpl
 #define ratApplyParentMask <%- ancestor.parent and ("ratApply%sMask"):format(ancestor.parent) or "ratApplyNoneMask" -%>
 

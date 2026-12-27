@@ -39,6 +39,7 @@ local json = require("lib.json")
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShaderStage
 --- | "shade"
 --- | "light"
+--- | "shadeLight"
 
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShaderSlot string | integer
 --- @alias RatScratch.Pipeline.MaterialPipeline.ShaderResource RatScratch.Resource.Resource<love.Shader>
@@ -685,17 +686,13 @@ MaterialPipeline.DUMMY_SHADER_RESOURCE = MaterialShaders.DUMMY_SHADER_RESOURCE
 
 --- @param qualityPreset string
 --- @param stage RatScratch.Pipeline.MaterialPipeline.ShaderStage
---- @param lightModelInstanceIndex integer
+--- @param shaderIndex integer
 --- @return RatScratch.Resource.Resource<love.Shader>?
-function MaterialPipeline:getComputeShader(
-	qualityPreset,
-	stage,
-	lightModelInstanceIndex
-)
+function MaterialPipeline:getComputeShader(qualityPreset, stage, shaderIndex)
 	return self.materialShaders:getComputeShader(
 		qualityPreset,
 		stage,
-		lightModelInstanceIndex
+		shaderIndex
 	)
 end
 

@@ -36,6 +36,8 @@ void ratApplyDefaultLight(in RatScratchPipelineLightGeometry geometry,
 void ratDefaultResolve(in RatScratchPipelineLightResult light, in RatScratchPipelineMaterialProperties properties,
 					   inout RatScratchPipelineResolvedFragment result);
 
+#ifndef RAT_SCRATCH_PIPELINE_SKIP_MATERIAL_PROPERTIES_IO
+
 bool ratLightImplLoadMaterialProperties(uint pixelIndex,
 										out RatScratchPipelineMaterialProperties properties)
 {
@@ -51,6 +53,8 @@ bool ratLightImplLoadMaterialProperties(uint pixelIndex,
 	return true;
 }
 
+#endif
+
 <% for _, lightType in ipairs(lightTypes) do -%>
 void ratApplyNoneLight(in RatScratchPipelineLightGeometry geometry,
 					   in RatScratchPipelineMaterialProperties properties, in <%- lightType.parameterType -%> light,
@@ -60,7 +64,7 @@ void ratApplyNoneLight(in RatScratchPipelineLightGeometry geometry,
 }
 
 <% end -%>
-<% for _, ancestor in ipairs(material.ancestors.apply) do %>
+<% for _, ancestor in ipairs(material.ancestors.light.apply) do %>
 #define ratApplyLight ratApply<%- ancestor.name -%>LightImpl
 #define ratApplyParentLight <%- ancestor.parent and ("ratApply%sLight"):format(ancestor.parent) or "ratApplyNoneLight" -%>
 
@@ -101,7 +105,7 @@ void ratApplyNoneResolve(in RatScratchPipelineLightResult light, in RatScratchPi
 	// Nothing.
 }
 
-<% for _, ancestor in ipairs(material.ancestors.resolve) do %>
+<% for _, ancestor in ipairs(material.ancestors.light.resolve) do %>
 #define ratResolve ratResolve<%- ancestor.name -%>Impl
 #define ratApplyParentResolve <%- ancestor.parent and ("ratResolve%s"):format(ancestor.parent) or "ratApplyNoneResolve" -%>
 
