@@ -100,6 +100,7 @@ MaterialPipeline.MATERIAL_DEFINITIONS_FORMAT = {
 	{ location = 0, name = "lightModelIndex", format = "uint32" },
 	{ location = 1, name = "reservedComponents", format = "uint32" },
 	{ location = 2, name = "maskMaterialDefinitionIndex", format = "uint32" },
+	{ location = 3, name = "blendMaterialDefinitionIndex", format = "uint32" },
 }
 
 MaterialPipeline.MASK_MATERIAL_NONE = 0xFFFFFFFF
@@ -263,22 +264,12 @@ function MaterialPipeline:addMaterial(material)
 
 	local maskMaterial = self:getResolvedMaskMaterial(material)
 	if maskMaterial and maskMaterial ~= material then
-		local vertexOutputs = {}
-		for vertexOutputIndex = 1, material:getVertexOutputCount() do
-			local output = material:getVertexOutput(vertexOutputIndex)
-			vertexOutputs[output] = true
-		end
+		self:_assertParentVertexOutputs(material, maskMaterial, "mask")
+	end
 
-		for vertexOutputIndex = 1, maskMaterial:getVertexOutputCount() do
-			local output = maskMaterial:getVertexOutput(vertexOutputIndex)
-			assert(
-				vertexOutputs[output],
-				"material %s inherits mask from '%s' but does not declare vertex output '%s'",
-				material:getName(),
-				maskMaterial:getName(),
-				output
-			)
-		end
+	local blendMaterial = self:getResolvedBlendMaterial(material)
+	if blendMaterial and blendMaterial ~= material then
+		self:_assertParentVertexOutputs(material, blendMaterial, "blend")
 	end
 
 	self.materialRegistry:register(material)
@@ -287,6 +278,10 @@ function MaterialPipeline:addMaterial(material)
 
 	local maskMaterialDefinitionIndex = maskMaterial
 			and (self.materialRegistry:getIndex(maskMaterial) - 1)
+		or MaterialPipeline.MASK_MATERIAL_NONE
+
+	local blendMaterialDefinitionIndex = blendMaterial
+			and (self.materialRegistry:getIndex(blendMaterial) - 1)
 		or MaterialPipeline.MASK_MATERIAL_NONE
 
 	local reservedComponents =
@@ -310,7 +305,8 @@ function MaterialPipeline:addMaterial(material)
 		1,
 		defaultLightModelIndex - 1,
 		reservedComponents,
-		maskMaterialDefinitionIndex
+		maskMaterialDefinitionIndex,
+		blendMaterialDefinitionIndex
 	)
 
 	local schema = self.propertySchemas:registerSchema(
@@ -324,6 +320,34 @@ function MaterialPipeline:addMaterial(material)
 
 	self.materialShaders:markVirtualShadersDirty()
 	self.materialShaders:markMaterialsDirty()
+end
+
+--- @private
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param parentMaterial RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param sourceName string
+function MaterialPipeline:_assertParentVertexOutputs(
+	material,
+	parentMaterial,
+	sourceName
+)
+	local vertexOutputs = {}
+	for vertexOutputIndex = 1, material:getVertexOutputCount() do
+		local output = material:getVertexOutput(vertexOutputIndex)
+		vertexOutputs[output] = true
+	end
+
+	for vertexOutputIndex = 1, parentMaterial:getVertexOutputCount() do
+		local output = parentMaterial:getVertexOutput(vertexOutputIndex)
+		assert(
+			vertexOutputs[output],
+			"material %s inherits %s from '%s' but does not declare vertex output '%s'",
+			material:getName(),
+			sourceName,
+			parentMaterial:getName(),
+			output
+		)
+	end
 end
 
 --- @private
@@ -485,6 +509,18 @@ end
 --- @return boolean
 function MaterialPipeline:getIsMaskParent(material)
 	return self.materialRegistry:getIsMaskParent(material)
+end
+
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial?
+function MaterialPipeline:getResolvedBlendMaterial(material)
+	return self.materialRegistry:getResolvedBlendMaterial(material)
+end
+
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return boolean
+function MaterialPipeline:getIsBlendParent(material)
+	return self.materialRegistry:getIsBlendParent(material)
 end
 
 --- @param key integer | string | RatScratch.Pipeline.Graphics3D.PipelineMaterial

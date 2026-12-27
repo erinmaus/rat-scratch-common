@@ -16,6 +16,7 @@ local PropertyBufferSchemaRegistry =
 --- @field private reservedComponents table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, integer>
 --- @field private resolvedLightMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial>
 --- @field private resolvedMaskMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial | false>
+--- @field private resolvedBlendMaterials table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.Graphics3D.PipelineMaterial | false>
 --- @overload fun(pipelineConfig: RatScratch.Pipeline.PipelineConfig): RatScratch.Pipeline.impl.MaterialRegistry
 local MaterialRegistry = Object()
 
@@ -38,6 +39,7 @@ function MaterialRegistry:new(pipelineConfig)
 	self.reservedComponents = {}
 	self.resolvedLightMaterials = {}
 	self.resolvedMaskMaterials = {}
+	self.resolvedBlendMaterials = {}
 end
 
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
@@ -293,6 +295,35 @@ end
 --- @return boolean
 function MaterialRegistry:getIsMaskParent(material)
 	return self:getResolvedMaskMaterial(material) == material
+end
+
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial?
+function MaterialRegistry:getResolvedBlendMaterial(material)
+	local resolved = self.resolvedBlendMaterials[material]
+	if resolved ~= nil then
+		return resolved or nil
+	end
+
+	local result
+	if material:getShader():hasBlendShader() then
+		result = material
+	else
+		local parent = self:resolveByName(material:getParentName())
+		result = parent and self:getResolvedBlendMaterial(parent)
+	end
+
+	if self:has(material) then
+		self.resolvedBlendMaterials[material] = result or false
+	end
+
+	return result
+end
+
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @return boolean
+function MaterialRegistry:getIsBlendParent(material)
+	return self:getResolvedBlendMaterial(material) == material
 end
 
 return MaterialRegistry
