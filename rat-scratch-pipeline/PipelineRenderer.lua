@@ -522,6 +522,13 @@ function PipelineRenderer:_prepareSortIndirect(result)
 		)
 	end
 
+	if shader:hasUniform("rat_MultiSortDispatchesBuffer") then
+		shader:send(
+			"rat_MultiSortDispatchesBuffer",
+			result:getMultiSortDispatchBuffer()
+		)
+	end
+
 	love.graphics.dispatchThreadgroups(shader, 1)
 end
 
