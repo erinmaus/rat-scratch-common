@@ -167,7 +167,7 @@ function OpaqueShadeRenderComputeStage:dispatch(qualityPreset, pipelineRenderer)
 			)
 		end
 
-		RenderComputeStage._sendScreenSize(shader, width, height)
+		RenderComputeStage.sendScreenSize(shader, width, height)
 
 		if shader:hasUniform("rat_CameraCount") then
 			shader:send("rat_CameraCount", cameraCount)

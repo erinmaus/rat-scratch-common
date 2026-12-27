@@ -18,11 +18,37 @@ RenderComputeStage.ROLES = {}
 do
 	local screenSize = { 0, 0 }
 
-	--- @protected
-	function RenderComputeStage._sendScreenSize(shader, width, height)
+	--- @param shader love.Shader
+	--- @param width integer
+	--- @param height integer
+	function RenderComputeStage.sendScreenSize(shader, width, height)
 		screenSize[1], screenSize[2] = width, height
 		shader:send("rat_ScreenSize", screenSize)
 	end
+end
+
+--- @param resource RatScratch.Pipeline.RenderBuffer
+--- @param format love.PixelFormat
+--- @param label string
+function RenderComputeStage.validateSingleAttachmentFormat(
+	resource,
+	format,
+	label
+)
+	assert(
+		resource:getFormatCount() == 1,
+		"%s must have exactly one attachment, has %d",
+		label,
+		resource:getFormatCount()
+	)
+
+	assert(
+		resource:getFormat(1) == format,
+		"%s format must be '%s', got '%s'",
+		label,
+		format,
+		resource:getFormat(1)
+	)
 end
 
 --- @param renderPass RatScratch.Pipeline.RenderPass

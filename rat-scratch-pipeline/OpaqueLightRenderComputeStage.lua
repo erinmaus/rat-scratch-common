@@ -79,22 +79,13 @@ function OpaqueLightRenderComputeStage:_validateLightRenderBufferResource(
 )
 	--- @cast resource RatScratch.Pipeline.RenderBuffer
 
-	local lightOutputFormat = self:getRenderPass()
-		:getPipelineConfig()
-		:getLightModelProperties()
-		:getLightOutputFormat()
-
-	assert(
-		resource:getFormatCount() == 1,
-		"light output render buffer must have exactly one attachment, has %d",
-		resource:getFormatCount()
-	)
-
-	assert(
-		resource:getFormat(1) == lightOutputFormat,
-		"light output render buffer format must be '%s', got '%s'",
-		lightOutputFormat,
-		resource:getFormat(1)
+	RenderComputeStage.validateSingleAttachmentFormat(
+		resource,
+		self:getRenderPass()
+			:getPipelineConfig()
+			:getLightModelProperties()
+			:getLightOutputFormat(),
+		"light output render buffer"
 	)
 end
 
@@ -236,7 +227,7 @@ function OpaqueLightRenderComputeStage:dispatch(qualityPreset, pipelineRenderer)
 			shadowRenderPass:bind(shader)
 		end
 
-		RenderComputeStage._sendScreenSize(shader, width, height)
+		RenderComputeStage.sendScreenSize(shader, width, height)
 
 		if shader:hasUniform("rat_CameraCount") then
 			shader:send("rat_CameraCount", cameraCount)
