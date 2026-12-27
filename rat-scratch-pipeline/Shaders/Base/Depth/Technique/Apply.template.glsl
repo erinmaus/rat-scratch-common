@@ -33,7 +33,7 @@ void ratApply<%- ancestor.name -%><%- technique.suffix -%>(in RatScratchPipeline
 }
 
 #undef ratApply<%- technique.suffix -%>Material
-#undef ratApplyParent<%- technique.suffix -%>
+#undef ratApplyParent<%- technique.suffix %>
 <% end -%>
 
 void ratApplyMaterial<%- technique.suffix -%>(in RatScratchPipelineVertexOutput vertexOutput,

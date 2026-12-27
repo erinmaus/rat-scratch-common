@@ -57,7 +57,7 @@ local PipelineMaterialShaderSource =
 ---   material: RatScratch.Pipeline.impl.MaterialShaders.MaterialFieldShaderVariables,
 --- }
 
---- @alias RatScratch.Pipeline.impl.MaterialShaders.MaskPropertiesShaderVariables {
+--- @alias RatScratch.Pipeline.impl.MaterialShaders.TechniquePropertiesShaderVariables {
 ---   material: RatScratch.Pipeline.impl.MaterialShaders.MaterialFieldShaderVariables,
 --- }
 
@@ -182,29 +182,27 @@ local PipelineMaterialShaderSource =
 ---   outputFormat: string,
 --- }
 
---- @alias RatScratch.Pipeline.impl.MaterialShaders.MaskVertexOutputFieldShaderVariables {
+--- @alias RatScratch.Pipeline.impl.MaterialShaders.TechniqueVertexOutputFieldShaderVariables {
 ---   name: string,
 ---   shaderType: string,
 --- }
 
---- @alias RatScratch.Pipeline.impl.MaterialShaders.MaskVertexOutputShaderVariables {
+--- @alias RatScratch.Pipeline.impl.MaterialShaders.TechniqueVertexOutputShaderVariables {
 ---   name: string,
----   fields: RatScratch.Pipeline.impl.MaterialShaders.MaskVertexOutputFieldShaderVariables[],
+---   fields: RatScratch.Pipeline.impl.MaterialShaders.TechniqueVertexOutputFieldShaderVariables[],
 --- }
 
---- @alias RatScratch.Pipeline.impl.MaterialShaders.MaskShaderVariables {
+--- @alias RatScratch.Pipeline.impl.MaterialShaders.TechniqueShaderVariables {
 ---   technique: { name: string, suffix: string },
 ---   material: {
 ---     name: string,
 ---     vertex: {
----       outputs: RatScratch.Pipeline.impl.MaterialShaders.MaskVertexOutputShaderVariables[],
+---       outputs: RatScratch.Pipeline.impl.MaterialShaders.TechniqueVertexOutputShaderVariables[],
 ---       builders: RatScratch.Pipeline.impl.MaterialShaders.VertexBuildFunctionShaderVariables[],
 ---     },
----     ancestors: {
----       mask: {
----         apply: RatScratch.Pipeline.impl.MaterialShaders.AncestorEntryShaderVariables[],
----       },
----     },
+---     ancestors: table<string, {
+---       apply: RatScratch.Pipeline.impl.MaterialShaders.AncestorEntryShaderVariables[],
+---     }>,
 ---   },
 ---   path: { properties: string, schema: string, vertex: string },
 --- }
@@ -212,11 +210,23 @@ local PipelineMaterialShaderSource =
 --- @alias RatScratch.Pipeline.impl.MaterialShaders.OpaqueShaderVariables {
 ---   material: {
 ---     vertex: {
----       outputs: RatScratch.Pipeline.impl.MaterialShaders.MaskVertexOutputShaderVariables[],
+---       outputs: RatScratch.Pipeline.impl.MaterialShaders.TechniqueVertexOutputShaderVariables[],
 ---       builders: RatScratch.Pipeline.impl.MaterialShaders.VertexBuildFunctionShaderVariables[],
 ---     },
 ---   },
 ---   path: { vertex: string },
+--- }
+
+--- @alias RatScratch.Pipeline.impl.MaterialShaders.Technique {
+---   name: string,
+---   suffix: string,
+---   vertexVariantKind: string,
+---   vertexPath: string,
+---   getShaderSource: fun(shader: RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource): string,
+---   isParent: fun(materialRegistry: RatScratch.Pipeline.impl.MaterialRegistry, material: RatScratch.Pipeline.Graphics3D.PipelineMaterial): boolean,
+---   virtualBucket: string,
+---   propertiesRoot: string,
+---   fragmentPaths: table<string, string>,
 --- }
 
 --- @class RatScratch.Pipeline.impl.MaterialShaders : RatScratch.Common.BaseObject
@@ -243,6 +253,8 @@ MaterialShaders.VERTEX_FULL_VIRTUAL_PATH =
 MaterialShaders.VERTEX_VARIANT_KIND_OPAQUE = "Opaque"
 
 MaterialShaders.VERTEX_VARIANT_KIND_MASK = "Mask"
+
+MaterialShaders.VERTEX_VARIANT_KIND_BLEND = "Blend"
 
 MaterialShaders.VERTEX_VARIANT_KIND_SHADE = "Shade"
 
@@ -284,6 +296,47 @@ MaterialShaders.VISIBILITY_MASK_FRAGMENT_PATH =
 
 MaterialShaders.SHADOW_MASK_FRAGMENT_PATH =
 	"@Pipeline/Base/Shadow/Mask/Fragment.frag.glsl"
+
+MaterialShaders.VISIBILITY_BLEND_FRAGMENT_PATH =
+	"@Pipeline/Base/Visibility/Blend/Fragment.frag.glsl"
+
+MaterialShaders.TECHNIQUE_MASK = {
+	name = "mask",
+	suffix = "Mask",
+	vertexVariantKind = MaterialShaders.VERTEX_VARIANT_KIND_MASK,
+	vertexPath = MaterialShaders.TECHNIQUE_VERTEX_PATH,
+	getShaderSource = PipelineMaterialShaderSource.getMaskShaderSource,
+	isParent = function(materialRegistry, material)
+		return materialRegistry:getIsMaskParent(material)
+	end,
+	virtualBucket = "mask",
+	propertiesRoot = "Path/Mask",
+	fragmentPaths = {
+		visibility = MaterialShaders.VISIBILITY_MASK_FRAGMENT_PATH,
+		shadow = MaterialShaders.SHADOW_MASK_FRAGMENT_PATH,
+	},
+}
+
+MaterialShaders.TECHNIQUE_BLEND = {
+	name = "blend",
+	suffix = "Blend",
+	vertexVariantKind = MaterialShaders.VERTEX_VARIANT_KIND_BLEND,
+	vertexPath = MaterialShaders.TECHNIQUE_VERTEX_PATH,
+	getShaderSource = PipelineMaterialShaderSource.getBlendShaderSource,
+	isParent = function(materialRegistry, material)
+		return materialRegistry:getIsBlendParent(material)
+	end,
+	virtualBucket = "blend",
+	propertiesRoot = "Path/Blend",
+	fragmentPaths = {
+		visibility = MaterialShaders.VISIBILITY_BLEND_FRAGMENT_PATH,
+	},
+}
+
+MaterialShaders.TECHNIQUES = {
+	MaterialShaders.TECHNIQUE_MASK,
+	MaterialShaders.TECHNIQUE_BLEND,
+}
 
 MaterialShaders.DUMMY_SHADER_RESOURCE = Resource(-1)
 
@@ -817,8 +870,10 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @return RatScratch.Pipeline.impl.MaterialShaders.MaskVertexOutputShaderVariables[]
-function MaterialShaders:_generateMaskVertexOutputsShaderVariables(material)
+--- @return RatScratch.Pipeline.impl.MaterialShaders.TechniqueVertexOutputShaderVariables[]
+function MaterialShaders:_generateTechniqueVertexOutputsShaderVariables(
+	material
+)
 	local vertexOutputs = {}
 	local hasPositionOutput = false
 
@@ -831,7 +886,7 @@ function MaterialShaders:_generateMaskVertexOutputsShaderVariables(material)
 
 		table.insert(vertexOutputs, {
 			name = output,
-			fields = self:_generateMaskVertexOutputFieldsShaderVariables(
+			fields = self:_generateTechniqueVertexOutputFieldsShaderVariables(
 				output
 			),
 		})
@@ -840,7 +895,7 @@ function MaterialShaders:_generateMaskVertexOutputsShaderVariables(material)
 	if not hasPositionOutput then
 		table.insert(vertexOutputs, 1, {
 			name = "position",
-			fields = self:_generateMaskVertexOutputFieldsShaderVariables(
+			fields = self:_generateTechniqueVertexOutputFieldsShaderVariables(
 				"position"
 			),
 		})
@@ -851,8 +906,10 @@ end
 
 --- @private
 --- @param output string
---- @return RatScratch.Pipeline.impl.MaterialShaders.MaskVertexOutputFieldShaderVariables[]
-function MaterialShaders:_generateMaskVertexOutputFieldsShaderVariables(output)
+--- @return RatScratch.Pipeline.impl.MaterialShaders.TechniqueVertexOutputFieldShaderVariables[]
+function MaterialShaders:_generateTechniqueVertexOutputFieldsShaderVariables(
+	output
+)
 	local fields = {}
 
 	local shader = self.pipelineConfig:getShader()
@@ -991,12 +1048,10 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param technique RatScratch.Pipeline.impl.MaterialShaders.Technique
 --- @return RatScratch.Pipeline.impl.MaterialShaders.AncestorEntryShaderVariables[]
-function MaterialShaders:_generateMaskAncestors(material)
-	return self:_generateAncestors(
-		material,
-		PipelineMaterialShaderSource.getMaskShaderSource
-	)
+function MaterialShaders:_generateTechniqueAncestors(material, technique)
+	return self:_generateAncestors(material, technique.getShaderSource)
 end
 
 --- @private
@@ -1065,19 +1120,20 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @return RatScratch.Pipeline.impl.MaterialShaders.MaskShaderVariables
-function MaterialShaders:_generateMaskShaderVariables(material)
+--- @param technique RatScratch.Pipeline.impl.MaterialShaders.Technique
+--- @return RatScratch.Pipeline.impl.MaterialShaders.TechniqueShaderVariables
+function MaterialShaders:_generateTechniqueShaderVariables(material, technique)
 	local materialName = material:getName()
 
 	return {
 		technique = {
-			name = "mask",
-			suffix = "Mask",
+			name = technique.name,
+			suffix = technique.suffix,
 		},
 		material = {
 			name = materialName,
 			vertex = {
-				outputs = self:_generateMaskVertexOutputsShaderVariables(
+				outputs = self:_generateTechniqueVertexOutputsShaderVariables(
 					material
 				),
 				builders = self:_generateMaterialBuildFunctionsShaderVariables(
@@ -1085,18 +1141,22 @@ function MaterialShaders:_generateMaskShaderVariables(material)
 				),
 			},
 			ancestors = {
-				mask = {
-					apply = self:_generateMaskAncestors(material),
+				[technique.name] = {
+					apply = self:_generateTechniqueAncestors(
+						material,
+						technique
+					),
 				},
 			},
 		},
 		path = {
-			properties = MaterialShaders._getMaskPropertiesIncludePath(
+			properties = MaterialShaders._getTechniquePropertiesIncludePath(
+				technique,
 				materialName
 			),
 			schema = self.propertySchemas:getSchemaIncludePath(materialName),
 			vertex = self:_getVertexVariantIncludePath(
-				MaterialShaders.VERTEX_VARIANT_KIND_MASK,
+				technique.vertexVariantKind,
 				material
 			),
 		},
@@ -1113,7 +1173,7 @@ function MaterialShaders:_generateOpaqueShaderVariables()
 				outputs = {
 					{
 						name = positionOutput,
-						fields = self:_generateMaskVertexOutputFieldsShaderVariables(
+						fields = self:_generateTechniqueVertexOutputFieldsShaderVariables(
 							positionOutput
 						),
 					},
@@ -1399,8 +1459,8 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
---- @return RatScratch.Pipeline.impl.MaterialShaders.MaskPropertiesShaderVariables
-function MaterialShaders:_generateMaskPropertiesShaderVariables(material)
+--- @return RatScratch.Pipeline.impl.MaterialShaders.TechniquePropertiesShaderVariables
+function MaterialShaders:_generateTechniquePropertiesShaderVariables(material)
 	local lightModel =
 		self.lightModelRegistry:getLightModelForMaterial(material)
 
@@ -1425,19 +1485,29 @@ function MaterialShaders:_generateMaskPropertiesShaderVariables(material)
 end
 
 --- @private
+--- @param technique RatScratch.Pipeline.impl.MaterialShaders.Technique
 --- @param materialName string
 --- @return string
-function MaterialShaders._getMaskPropertiesVirtualPath(materialName)
-	return ("generated:/Pipeline/Path/Mask/%s/Properties.common.glsl"):format(
+function MaterialShaders._getTechniquePropertiesVirtualPath(
+	technique,
+	materialName
+)
+	return ("generated:/Pipeline/%s/%s/Properties.common.glsl"):format(
+		technique.propertiesRoot,
 		materialName
 	)
 end
 
 --- @private
+--- @param technique RatScratch.Pipeline.impl.MaterialShaders.Technique
 --- @param materialName string
 --- @return string
-function MaterialShaders._getMaskPropertiesIncludePath(materialName)
-	return ("@Generated/Pipeline/Path/Mask/%s/Properties.common.glsl"):format(
+function MaterialShaders._getTechniquePropertiesIncludePath(
+	technique,
+	materialName
+)
+	return ("@Generated/Pipeline/%s/%s/Properties.common.glsl"):format(
+		technique.propertiesRoot,
 		materialName
 	)
 end
@@ -1531,16 +1601,18 @@ function MaterialShaders:_rebuildVertexVariantShaders()
 	)] =
 		self:_loadVertexVariantShader(MaterialShaders.VERTEX_OPAQUE_ATTRIBUTES)
 
-	for index = 1, self.materialRegistry:getCount() do
-		local material = self.materialRegistry:getByIndex(index)
-		if self.materialRegistry:getIsMaskParent(material) then
-			visibilityShaders[self:_getVertexVariantPath(
-				MaterialShaders.VERTEX_VARIANT_KIND_MASK,
-				material
-			)] =
-				self:_loadVertexVariantShader(
-					self:_getVertexVariantAttributes(material)
-				)
+	for _, technique in ipairs(MaterialShaders.TECHNIQUES) do
+		for index = 1, self.materialRegistry:getCount() do
+			local material = self.materialRegistry:getByIndex(index)
+			if technique.isParent(self.materialRegistry, material) then
+				visibilityShaders[self:_getVertexVariantPath(
+					technique.vertexVariantKind,
+					material
+				)] =
+					self:_loadVertexVariantShader(
+						self:_getVertexVariantAttributes(material)
+					)
+			end
 		end
 	end
 
@@ -1591,21 +1663,25 @@ end
 
 --- @private
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @param technique RatScratch.Pipeline.impl.MaterialShaders.Technique
 --- @return table<string, RatScratch.Resource.Resource<RatScratch.Pipeline.ShaderFragment>>
-function MaterialShaders:_rebuildMaskTemplateShaders(baseConfig)
+function MaterialShaders:_rebuildTechniqueTemplateShaders(baseConfig, technique)
 	local result = {}
 
 	for materialIndex = 1, self.materialRegistry:getCount() do
 		local material = self.materialRegistry:getByIndex(materialIndex)
-		if self.materialRegistry:getIsMaskParent(material) then
-			result[MaterialShaders._getMaskPropertiesVirtualPath(
+		if technique.isParent(self.materialRegistry, material) then
+			result[MaterialShaders._getTechniquePropertiesVirtualPath(
+				technique,
 				material:getName()
 			)] =
 				self:_rebuildMaterialTemplateShader(
 					"@Pipeline/Base/MaterialProperties/MaterialProperties.template.glsl",
 					self:_getMaterialTemplateShaderConfig(
 						baseConfig,
-						self:_generateMaskPropertiesShaderVariables(material)
+						self:_generateTechniquePropertiesShaderVariables(
+							material
+						)
 					)
 				)
 		end
@@ -1792,8 +1868,9 @@ end
 
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param technique RatScratch.Pipeline.impl.MaterialShaders.Technique
 --- @return table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>?
-function MaterialShaders:_getMaskVirtualPaths(material)
+function MaterialShaders:_getTechniqueVirtualPaths(material, technique)
 	local materialName = material:getName()
 	local schemaVirtualShaders =
 		self.propertySchemas:getSchemaVirtualShaders(materialName)
@@ -1802,19 +1879,19 @@ function MaterialShaders:_getMaskVirtualPaths(material)
 	for virtualPath in pairs(schemaVirtualShaders) do
 		requested[virtualPath] = true
 	end
-	requested[MaterialShaders._getMaskPropertiesVirtualPath(materialName)] =
-		true
-	requested[self:_getVertexVariantPath(
-		MaterialShaders.VERTEX_VARIANT_KIND_MASK,
-		material
+	requested[MaterialShaders._getTechniquePropertiesVirtualPath(
+		technique,
+		materialName
 	)] =
+		true
+	requested[self:_getVertexVariantPath(technique.vertexVariantKind, material)] =
 		true
 
 	return self:_resolveScopedVirtualPaths(
 		requested,
 		nil,
 		schemaVirtualShaders,
-		self.virtualShaders.mask
+		self.virtualShaders[technique.virtualBucket]
 	)
 end
 
@@ -1958,34 +2035,38 @@ end
 --- @private
 --- @param qualityPreset string
 --- @param baseConfig RatScratch.Graphics.ShaderPreprocessOptions
+--- @param technique RatScratch.Pipeline.impl.MaterialShaders.Technique
 --- @param fragmentPath string
 --- @return table<integer, RatScratch.Resource.Resource<love.Shader>>
-function MaterialShaders:_rebuildMaskShaders(
+function MaterialShaders:_rebuildTechniqueShaders(
 	qualityPreset,
 	baseConfig,
+	technique,
 	fragmentPath
 )
 	local result = {}
 
 	for materialIndex = 1, self.materialRegistry:getCount() do
 		local material = self.materialRegistry:getByIndex(materialIndex)
-		if self.materialRegistry:getIsMaskParent(material) then
-			local virtualPaths = self:_getMaskVirtualPaths(material)
+		if technique.isParent(self.materialRegistry, material) then
+			local virtualPaths =
+				self:_getTechniqueVirtualPaths(material, technique)
 			assert(
 				virtualPaths,
-				"virtual shader pool is not ready for mask material %s",
+				"virtual shader pool is not ready for %s material %s",
+				technique.name,
 				material:getName()
 			)
 
 			local config = self:_getMaterialTemplateShaderConfig(
 				baseConfig,
-				self:_generateMaskShaderVariables(material),
+				self:_generateTechniqueShaderVariables(material, technique),
 				virtualPaths
 			)
 
 			result[materialIndex] = self.pipelineRuntime:loadShader(
 				fragmentPath,
-				MaterialShaders.TECHNIQUE_VERTEX_PATH,
+				technique.vertexPath,
 				qualityPreset,
 				config
 			)
@@ -2216,10 +2297,11 @@ function MaterialShaders:_rebuildShaders(qualityPreset, baseConfig)
 					baseConfig
 				),
 			},
-			mask = self:_rebuildMaskShaders(
+			mask = self:_rebuildTechniqueShaders(
 				qualityPreset,
 				baseConfig,
-				MaterialShaders.SHADOW_MASK_FRAGMENT_PATH
+				MaterialShaders.TECHNIQUE_MASK,
+				MaterialShaders.TECHNIQUE_MASK.fragmentPaths.shadow
 			),
 		},
 		visibility = {
@@ -2229,10 +2311,17 @@ function MaterialShaders:_rebuildShaders(qualityPreset, baseConfig)
 					baseConfig
 				),
 			},
-			mask = self:_rebuildMaskShaders(
+			mask = self:_rebuildTechniqueShaders(
 				qualityPreset,
 				baseConfig,
-				MaterialShaders.VISIBILITY_MASK_FRAGMENT_PATH
+				MaterialShaders.TECHNIQUE_MASK,
+				MaterialShaders.TECHNIQUE_MASK.fragmentPaths.visibility
+			),
+			blend = self:_rebuildTechniqueShaders(
+				qualityPreset,
+				baseConfig,
+				MaterialShaders.TECHNIQUE_BLEND,
+				MaterialShaders.TECHNIQUE_BLEND.fragmentPaths.visibility
 			),
 		},
 	}
@@ -2314,7 +2403,11 @@ function MaterialShaders:_buildVirtualShaders()
 		schemaVirtualPaths
 	)
 	local shadeShaders = self:_rebuildShadeTemplateShaders(baseConfig)
-	local maskTemplateShaders = self:_rebuildMaskTemplateShaders(baseConfig)
+	local techniqueTemplateShaders = {}
+	for _, technique in ipairs(MaterialShaders.TECHNIQUES) do
+		techniqueTemplateShaders[technique.virtualBucket] =
+			self:_rebuildTechniqueTemplateShaders(baseConfig, technique)
+	end
 
 	if materialShaders == nil or shadeShaders == nil then
 		return false, isRelocated
@@ -2328,16 +2421,26 @@ function MaterialShaders:_buildVirtualShaders()
 	local depthShaders = Table.cloneHash(materialShaders)
 	local visibilityShaders = Table.cloneHash(materialShaders)
 	local shadowShaders = Table.cloneHash(materialShaders)
-	local maskShaders = {}
+	local techniqueShaders = {}
+	for _, technique in ipairs(MaterialShaders.TECHNIQUES) do
+		techniqueShaders[technique.virtualBucket] = {}
+	end
 	visibilityShaders[MaterialShaders.APPLY_LIGHTS_VIRTUAL_PATH] = nil
 	shadowShaders[MaterialShaders.APPLY_LIGHTS_VIRTUAL_PATH] = nil
 	for filename, shaderFragmentResource in pairs(visibilityVertexVariants) do
 		visibilityShaders[filename] = shaderFragmentResource
 		shadowShaders[filename] = shaderFragmentResource
-		maskShaders[filename] = shaderFragmentResource
+		for _, bucket in pairs(techniqueShaders) do
+			bucket[filename] = shaderFragmentResource
+		end
 	end
-	for filename, shaderFragmentResource in pairs(maskTemplateShaders) do
-		maskShaders[filename] = shaderFragmentResource
+	for _, technique in ipairs(MaterialShaders.TECHNIQUES) do
+		for filename, shaderFragmentResource in
+			pairs(techniqueTemplateShaders[technique.virtualBucket])
+		do
+			techniqueShaders[technique.virtualBucket][filename] =
+				shaderFragmentResource
+		end
 	end
 	for filename, shaderFragmentResource in pairs(shadeVertexVariants) do
 		shadeShaders[filename] = shaderFragmentResource
@@ -2354,7 +2457,8 @@ function MaterialShaders:_buildVirtualShaders()
 		depth = depthShaders,
 		visibility = visibilityShaders,
 		shadow = shadowShaders,
-		mask = maskShaders,
+		mask = techniqueShaders.mask,
+		blend = techniqueShaders.blend,
 		shade = shadeShaders,
 	}
 
