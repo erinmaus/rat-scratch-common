@@ -87,6 +87,7 @@ return {
 	SortedCullResult = require("rat-scratch-pipeline.SortedCullResult"),
 	SpotLight = require("rat-scratch-pipeline.SpotLight"),
 	TexturePipeline = require("rat-scratch-pipeline.TexturePipeline"),
+	TranslucentBinResult = require("rat-scratch-pipeline.TranslucentBinResult"),
 	VertexBufferInfo = require("rat-scratch-pipeline.VertexBufferInfo"),
 	VisibilityRenderPass = require("rat-scratch-pipeline.VisibilityRenderPass"),
 	World = require("rat-scratch-pipeline.World"),

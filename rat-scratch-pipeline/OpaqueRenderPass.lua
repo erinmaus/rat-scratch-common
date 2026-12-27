@@ -1,6 +1,7 @@
 local Object = require("rat-scratch-common").Object
 local assert = require("rat-scratch-common").Debug.assert
 local PixelFormat = require("rat-scratch-graphics").PixelFormat
+local BinResult = require("rat-scratch-pipeline.impl.BinResult")
 local LightPipeline = require("rat-scratch-pipeline.LightPipeline")
 local MaterialPipeline = require("rat-scratch-pipeline.MaterialPipeline")
 local OpaqueBinResult = require("rat-scratch-pipeline.OpaqueBinResult")
@@ -202,7 +203,7 @@ function OpaqueRenderPass:start()
 		self.scanChain = ScanChain(
 			self:getWorld():getPipelineRuntime(),
 			self:getWorld():getPipelineRuntime():getDefaultQualityPreset(),
-			OpaqueBinResult.DEFAULT_SCAN_CHAIN_VARIABLES
+			BinResult.DEFAULT_SCAN_CHAIN_VARIABLES
 		)
 	end
 

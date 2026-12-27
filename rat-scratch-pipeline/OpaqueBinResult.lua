@@ -1,9 +1,10 @@
 local Object = require("rat-scratch-common").Object
 local assert = require("rat-scratch-common").Debug.assert
 local Common = require("rat-scratch-math").Common
+local BinResult = require("rat-scratch-pipeline.impl.BinResult")
 local IndirectDispatch = require("rat-scratch-pipeline.IndirectDispatch")
 
---- @class RatScratch.Pipeline.OpaqueBinResult : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.OpaqueBinResult : RatScratch.Pipeline.impl.BinResult
 --- @field private gBuffer RatScratch.Pipeline.RenderBuffer?
 --- @field private gBufferMaterialBuiltinPointer RatScratch.Pipeline.RenderBuffer.CanvasPointer?
 --- @field private materialPixelCountsBuffer love.GraphicsBuffer
@@ -18,37 +19,15 @@ local IndirectDispatch = require("rat-scratch-pipeline.IndirectDispatch")
 --- @field private maxReservedComponents integer
 --- @field private overflowCapacity integer
 --- @field private lightModelInstanceCount integer
---- @field private width? integer
---- @field private height? integer
---- @field private cameraCount? integer
 --- @overload fun(): RatScratch.Pipeline.OpaqueBinResult
-local OpaqueBinResult = Object()
+local OpaqueBinResult = Object(BinResult)
 
 OpaqueBinResult.PROPERTIES_FORMAT = {
 	{ location = 0, name = "value", format = "uint32" },
 }
 
-OpaqueBinResult.PIXEL_COUNTS_FORMAT = {
-	{ location = 0, name = "currentCount", format = "uint32" },
-	{ location = 1, name = "offset", format = "uint32" },
-}
-
-OpaqueBinResult.PIXEL_INDEX_FORMAT = {
-	{ location = 0, name = "index", format = "uint32" },
-}
-
 OpaqueBinResult.OVERFLOW_COUNTER_FORMAT = {
 	{ location = 0, name = "counter", format = "uint32" },
-}
-
---- @alias RatScratch.Pipeline.OpaqueBinResult.ScanChainVariables {
----   chunkWidth: integer,
----   tailWidth: integer,
---- }
-
-OpaqueBinResult.DEFAULT_SCAN_CHAIN_VARIABLES = {
-	chunkWidth = 4096,
-	tailWidth = 64,
 }
 
 function OpaqueBinResult:new()
@@ -85,11 +64,10 @@ function OpaqueBinResult:reserve(
 
 	if
 		not self.materialPixelCountsBuffer
-		or self.materialPixelCountsBuffer:getElementCount()
-			< materialCount
+		or self.materialPixelCountsBuffer:getElementCount() < materialCount
 	then
 		self.materialPixelCountsBuffer = love.graphics.newBuffer(
-			OpaqueBinResult.PIXEL_COUNTS_FORMAT,
+			BinResult.PIXEL_COUNTS_FORMAT,
 			materialCount,
 			{ shaderstorage = true }
 		)
@@ -101,7 +79,7 @@ function OpaqueBinResult:reserve(
 			< lightModelInstanceCount
 	then
 		self.lightModelInstancePixelCountsBuffer = love.graphics.newBuffer(
-			OpaqueBinResult.PIXEL_COUNTS_FORMAT,
+			BinResult.PIXEL_COUNTS_FORMAT,
 			lightModelInstanceCount,
 			{ shaderstorage = true }
 		)
@@ -153,13 +131,13 @@ function OpaqueBinResult:resize(width, height, cameraCount, percent)
 		or pixelCount > self.pixelIndicesBuffer:getElementCount()
 	then
 		self.pixelIndicesBuffer = love.graphics.newBuffer(
-			OpaqueBinResult.PIXEL_INDEX_FORMAT,
+			BinResult.PIXEL_INDEX_FORMAT,
 			pixelCount,
 			{ shaderstorage = true }
 		)
 
 		self.lightModelInstancePixelIndicesBuffer = love.graphics.newBuffer(
-			OpaqueBinResult.PIXEL_INDEX_FORMAT,
+			BinResult.PIXEL_INDEX_FORMAT,
 			pixelCount,
 			{ shaderstorage = true }
 		)
@@ -227,21 +205,6 @@ end
 --- @return RatScratch.Pipeline.RenderBuffer.CanvasPointer?
 function OpaqueBinResult:getGBufferMaterialBuiltinPointer()
 	return self.gBufferMaterialBuiltinPointer
-end
-
---- @return integer
-function OpaqueBinResult:getWidth()
-	return self.width
-end
-
---- @return integer
-function OpaqueBinResult:getHeight()
-	return self.height
-end
-
---- @return integer
-function OpaqueBinResult:getCameraCount()
-	return self.cameraCount
 end
 
 --- @return love.GraphicsBuffer

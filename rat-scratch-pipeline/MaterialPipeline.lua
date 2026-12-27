@@ -88,6 +88,7 @@ MaterialPipeline.MATERIAL_INSTANCES_FORMAT = {
 	{ location = 1, name = "alphaMode", format = "uint32" },
 	{ location = 2, name = "propertyIndexCount", format = "uint32vec2" },
 	{ location = 3, name = "lightModelInstanceIndex", format = "uint32" },
+	{ location = 4, name = "materialLightModelIndex", format = "uint32" },
 }
 
 MaterialPipeline.DEFAULT_MATERIAL_INSTANCES_COUNT = 1024
@@ -444,6 +445,17 @@ function MaterialPipeline:getLightModelInstanceByIndex(index)
 	return self.lightModelRegistry:getLightModelInstanceByIndex(index)
 end
 
+--- @return integer
+function MaterialPipeline:getMaterialLightModelCount()
+	return self.lightModelRegistry:getMaterialLightModelCount()
+end
+
+--- @param index integer
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModel
+function MaterialPipeline:getMaterialLightModel(index)
+	return self.lightModelRegistry:getMaterialLightModel(index)
+end
+
 --- @private
 --- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
 --- @param lightModel RatScratch.Pipeline.LightModel
@@ -630,9 +642,18 @@ function MaterialPipeline:_rebuildMaterialInstanceUniforms(materialInstance)
 		propertyIndex = propertyIndex - 1
 	end
 
-	local lightModelInstanceIndex = materialInstance
-		:getLightModelInstance()
-		:getIndex() - 1
+	local lightModelInstance = materialInstance:getLightModelInstance()
+	local lightModelInstanceIndex = lightModelInstance:getIndex() - 1
+
+	local lightModel = materialInstance:getLightModel()
+	local materialLightModelIndex =
+		self.lightModelRegistry:getMaterialLightModelIndex(material, lightModel)
+	assert(
+		materialLightModelIndex,
+		"no material-light-model pair registered for material '%s' with light model '%s'",
+		material:getName(),
+		lightModel:getName()
+	)
 
 	self.materialInstancesBuffer:set(
 		materialInstance,
@@ -642,7 +663,8 @@ function MaterialPipeline:_rebuildMaterialInstanceUniforms(materialInstance)
 		PipelineMaterialInstance.ALPHA_MODE[materialInstance:getAlphaMode()],
 		propertyIndex,
 		propertyCount,
-		lightModelInstanceIndex
+		lightModelInstanceIndex,
+		materialLightModelIndex - 1
 	)
 end
 

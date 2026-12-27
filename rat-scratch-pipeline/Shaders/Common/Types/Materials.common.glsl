@@ -8,6 +8,7 @@ struct RatScratchPipelineMaterialInstance
 	uint alphaMode;
 	uvec2 propertyIndexCount;
 	uint lightModelInstanceIndex;
+	uint materialLightModelIndex;
 };
 
 struct RatScratchPipelineMaterialDefinition

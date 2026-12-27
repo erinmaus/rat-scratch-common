@@ -22,7 +22,7 @@ local LightModelInstance = require("rat-scratch-pipeline.LightModelInstance")
 --- @field private lightModelInstances RatScratch.Pipeline.LightModelInstance[]
 --- @field private lightModelInstancesByLightModel table<RatScratch.Pipeline.LightModel, table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, RatScratch.Pipeline.LightModelInstance>>
 --- @field private sortedLightModelInstanceEntries RatScratch.Pipeline.impl.LightModelRegistry.LightModelInstanceEntry[]
---- @field private materialLightModels table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, table<RatScratch.Pipeline.LightModel, true>>
+--- @field private materialLightModels table<RatScratch.Pipeline.Graphics3D.PipelineMaterial, table<RatScratch.Pipeline.LightModel, integer>>
 --- @field private materialLightModelPairs { material: RatScratch.Pipeline.Graphics3D.PipelineMaterial, lightModel: RatScratch.Pipeline.LightModel }[]
 --- @field private revision integer
 --- @overload fun(materialRegistry: RatScratch.Pipeline.impl.MaterialRegistry, defaultLightModelName: string): RatScratch.Pipeline.impl.LightModelRegistry
@@ -183,6 +183,14 @@ function LightModelRegistry:getMaterialLightModel(index)
 	return pair.material, pair.lightModel
 end
 
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param lightModel RatScratch.Pipeline.LightModel
+--- @return integer?
+function LightModelRegistry:getMaterialLightModelIndex(material, lightModel)
+	local lightModels = self.materialLightModels[material]
+	return lightModels and lightModels[lightModel] or nil
+end
+
 --- @return integer
 function LightModelRegistry:getRevision()
 	return self.revision
@@ -279,9 +287,9 @@ function LightModelRegistry:_registerLightModelInstanceEntryPair(
 
 		table.insert(self.lightModelInstances, lightModelInstance)
 		table.insert(entries, entryIndex + 1, entry)
-
-		self:_registerMaterialLightModelPair(material, lightModel)
 	end
+
+	self:_registerMaterialLightModelPair(material, lightModel)
 
 	self.lightModelInstancesByLightModel[lightModel][material] =
 		lightModelInstance
@@ -302,7 +310,8 @@ function LightModelRegistry:_registerMaterialLightModelPair(
 	end
 
 	if not lightModels[lightModel] then
-		lightModels[lightModel] = true
+		local index = #self.materialLightModelPairs + 1
+		lightModels[lightModel] = index
 		table.insert(self.materialLightModelPairs, {
 			material = material,
 			lightModel = lightModel,

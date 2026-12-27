@@ -14,14 +14,14 @@ local Common = require("rat-scratch-math").Common
 --- @field private countApplyShaderResource RatScratch.Resource.Resource<love.Shader>
 --- @field private valueApplyShaderResource RatScratch.Resource.Resource<love.Shader>
 --- @field private scratchBuffers love.GraphicsBuffer[]
---- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime, qualityPreset: string, variables: RatScratch.Pipeline.OpaqueBinResult.ScanChainVariables): RatScratch.Pipeline.ScanChain
+--- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime, qualityPreset: string, variables: RatScratch.Pipeline.impl.BinResult.ScanChainVariables): RatScratch.Pipeline.ScanChain
 local ScanChain = Object()
 
 ScanChain.MAX_WORKGROUP_THREADS = 1024
 
 --- @param pipelineRuntime RatScratch.Pipeline.PipelineRuntime
 --- @param qualityPreset string
---- @param variables RatScratch.Pipeline.OpaqueBinResult.ScanChainVariables
+--- @param variables RatScratch.Pipeline.impl.BinResult.ScanChainVariables
 function ScanChain:new(pipelineRuntime, qualityPreset, variables)
 	assert(
 		pipelineRuntime:hasQualityPreset(qualityPreset),
