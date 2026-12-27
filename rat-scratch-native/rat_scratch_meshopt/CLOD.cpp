@@ -19,12 +19,14 @@ struct RatScratchClusterLODResultData
 	std::vector<RatScratchNode> nodes;
 };
 
+static const size_t MAX_VERTEX_COUNT = 256;
+
 extern "C" RAT_SCRATCH_API void rat_clusterlod_initializeConfig(struct clodConfig *config, size_t triangleCount)
 {
 	*config = clodDefaultConfig(triangleCount);
 
 	config->min_triangles = triangleCount;
-	config->max_vertices = triangleCount * 3;
+	config->max_vertices = std::min(triangleCount * 3, MAX_VERTEX_COUNT);
 }
 
 static const float VERTEX_ATTRIBUTE_WEIGHTS_WITH_TEXTURE_COORDINATES[] = {0.5f, 0.5f};
