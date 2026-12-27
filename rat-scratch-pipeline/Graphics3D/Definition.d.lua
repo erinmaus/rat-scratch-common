@@ -59,6 +59,7 @@ local PipelineMaterialDefinition = {}
 --- @field public shade? string
 --- @field public resolve? string
 --- @field public mask? string
+--- @field public blend? string
 local PipelineMaterialDefinitionShaderSource = {}
 
 --- @alias RatScratch.Pipeline.Graphics3D.MaterialVertexOutputDefinition string | { output: string, gradients?: boolean }

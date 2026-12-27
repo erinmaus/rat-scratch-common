@@ -4,7 +4,7 @@ local Path = require("rat-scratch-common").Path
 local assert = require("rat-scratch-common").Debug.assert
 local RatScratchModule = require("lib.rat-scratch-module")
 
---- @alias RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSourceType "light" | "vertex" | "fragment" | "shade" | "resolve" | "mask"
+--- @alias RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSourceType "light" | "vertex" | "fragment" | "shade" | "resolve" | "mask" | "blend"
 
 --- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource : RatScratch.Common.BaseObject
 --- @field private vertexSource? string
@@ -13,6 +13,7 @@ local RatScratchModule = require("lib.rat-scratch-module")
 --- @field private shadeSource? string
 --- @field private resolveSource? string
 --- @field private maskSource? string
+--- @field private blendSource? string
 --- @overload fun(shaders?: table<RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSourceType, string>): RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource
 local PipelineMaterialShaderSource = Object()
 
@@ -24,6 +25,7 @@ function PipelineMaterialShaderSource:new(shaders)
 	self.shadeSource = shaders and shaders.shade or nil
 	self.resolveSource = shaders and shaders.resolve or nil
 	self.maskSource = shaders and shaders.mask or nil
+	self.blendSource = shaders and shaders.blend or nil
 end
 
 function PipelineMaterialShaderSource:hasVertexShader()
@@ -50,6 +52,10 @@ function PipelineMaterialShaderSource:hasMaskShader()
 	return self.maskSource ~= nil
 end
 
+function PipelineMaterialShaderSource:hasBlendShader()
+	return self.blendSource ~= nil
+end
+
 function PipelineMaterialShaderSource:getVertexShaderSource()
 	return self.vertexSource or ""
 end
@@ -72,6 +78,10 @@ end
 
 function PipelineMaterialShaderSource:getMaskShaderSource()
 	return self.maskSource or ""
+end
+
+function PipelineMaterialShaderSource:getBlendShaderSource()
+	return self.blendSource or ""
 end
 
 --- @private
@@ -135,6 +145,10 @@ function PipelineMaterialShaderSource.fromDefinition(shaderSourceDefinition)
 	PipelineMaterialShaderSource._validateSource(
 		"mask",
 		shaderSourceDefinition.mask
+	)
+	PipelineMaterialShaderSource._validateSource(
+		"blend",
+		shaderSourceDefinition.blend
 	)
 
 	return PipelineMaterialShaderSource(shaderSourceDefinition)

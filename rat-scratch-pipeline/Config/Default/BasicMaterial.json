@@ -15,7 +15,8 @@
     "shader": {
       "shade": "@Pipeline/Materials/BasicMaterial/BasicMaterial.shade.glsl",
       "fragment": "@Pipeline/Materials/BasicMaterial/BasicMaterial.frag.glsl",
-      "mask": "@Pipeline/Materials/BasicMaterial/BasicMaterial.mask.glsl"
+      "mask": "@Pipeline/Materials/BasicMaterial/BasicMaterial.mask.glsl",
+      "blend": "@Pipeline/Materials/BasicMaterial/BasicMaterial.blend.glsl"
     },
     "uniforms": [
       {
