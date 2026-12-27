@@ -1,6 +1,6 @@
 #pragma language glsl4
 
-#include "@Pipeline/Base/Depth/Mask/Fragment.frag.glsl"
+#include "@Pipeline/Base/Depth/Technique/Fragment.frag.glsl"
 #include "@Pipeline/Base/Shadow/ShadowDepth.frag.glsl"
 
 layout(location = 0) out vec2 rat_ShadowBufferDepth;

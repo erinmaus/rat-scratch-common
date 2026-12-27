@@ -193,6 +193,7 @@ local PipelineMaterialShaderSource =
 --- }
 
 --- @alias RatScratch.Pipeline.impl.MaterialShaders.MaskShaderVariables {
+---   technique: { name: string, suffix: string },
 ---   material: {
 ---     name: string,
 ---     vertex: {
@@ -275,7 +276,8 @@ MaterialShaders.SHADOW_OPAQUE_PATHS = {
 	vertex = MaterialShaders.OPAQUE_VERTEX_PATH,
 }
 
-MaterialShaders.MASK_VERTEX_PATH = "@Pipeline/Base/Depth/Mask/Vertex.vert.glsl"
+MaterialShaders.TECHNIQUE_VERTEX_PATH =
+	"@Pipeline/Base/Depth/Technique/Vertex.vert.glsl"
 
 MaterialShaders.VISIBILITY_MASK_FRAGMENT_PATH =
 	"@Pipeline/Base/Visibility/Mask/Fragment.frag.glsl"
@@ -1068,6 +1070,10 @@ function MaterialShaders:_generateMaskShaderVariables(material)
 	local materialName = material:getName()
 
 	return {
+		technique = {
+			name = "mask",
+			suffix = "Mask",
+		},
 		material = {
 			name = materialName,
 			vertex = {
@@ -1979,7 +1985,7 @@ function MaterialShaders:_rebuildMaskShaders(
 
 			result[materialIndex] = self.pipelineRuntime:loadShader(
 				fragmentPath,
-				MaterialShaders.MASK_VERTEX_PATH,
+				MaterialShaders.TECHNIQUE_VERTEX_PATH,
 				qualityPreset,
 				config
 			)

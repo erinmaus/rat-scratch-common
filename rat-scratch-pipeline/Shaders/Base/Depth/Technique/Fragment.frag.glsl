@@ -1,5 +1,6 @@
 #include "@Pipeline/Base/Depth/Prepass.frag.glsl"
-#include "@Pipeline/Base/Depth/Mask/Material.template.glsl"
+#include "@Pipeline/Base/Depth/Technique/Material.template.glsl"
+#include "@Pipeline/Base/Depth/Technique/Fragment.template.glsl"
 
 void ratWritePassFragment(in RatScratchPipelineMaterialProperties properties);
 
@@ -13,7 +14,7 @@ void pixelmain()
 	RatScratchPipelineVertexOutput vertexOutput;
 	ratGetVertexOutput(vertexOutput);
 
-	ratApplyMaterialMask(vertexOutput, draw, properties);
+	ratApplyMaterialTechnique(vertexOutput, draw, properties);
 
 	if (properties.discardFragment != 0)
 	{

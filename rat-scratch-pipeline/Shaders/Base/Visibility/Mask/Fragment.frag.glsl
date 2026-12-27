@@ -1,6 +1,6 @@
 #pragma language glsl4
 
-#include "@Pipeline/Base/Depth/Mask/Fragment.frag.glsl"
+#include "@Pipeline/Base/Depth/Technique/Fragment.frag.glsl"
 #include "@Pipeline/Common/Visibility.common.glsl"
 
 layout(location = 0) out uint rat_Visibility;
