@@ -43,8 +43,8 @@ void ratApplyMaterial(in RatScratchPipelineVertexOutput fragment, in RatScratchP
 							   rGrx(fragment.textureCoordinate), rGry(fragment.textureCoordinate))
 			.gb;
 
-	result.metal = metallicRoughness.x * materialProperties.metallicFactor;
-	result.roughness = metallicRoughness.y * materialProperties.roughnessFactor;
+	result.roughness = metallicRoughness.x * materialProperties.roughnessFactor;
+	result.metal = metallicRoughness.y * materialProperties.metallicFactor;
 
 	result.emissive = ratSampleTexture(materialProperties.emissiveTexture, fragment.textureCoordinate,
 									   rGrx(fragment.textureCoordinate), rGry(fragment.textureCoordinate))

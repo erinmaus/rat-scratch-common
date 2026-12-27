@@ -35,8 +35,8 @@ void ratApplyFragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
 	vec2 metallicRoughness =
 		ratSampleLinearTexture(materialProperties.metallicRoughnessTexture, fragmentInput.textureCoordinate).gb;
 
-	fragmentOutput.metal = metallicRoughness.x * materialProperties.metallicFactor;
-	fragmentOutput.roughness = metallicRoughness.y * materialProperties.roughnessFactor;
+	fragmentOutput.roughness = metallicRoughness.x * materialProperties.roughnessFactor;
+	fragmentOutput.metal = metallicRoughness.y * materialProperties.metallicFactor;
 
 	vec3 emissive = ratSampleTexture(materialProperties.emissiveTexture, fragmentInput.textureCoordinate).rgb;
 	fragmentOutput.emissive = emissive * materialProperties.emissiveFactor;

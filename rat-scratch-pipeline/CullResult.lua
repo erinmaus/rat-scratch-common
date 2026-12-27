@@ -1,4 +1,5 @@
 local Object = require("rat-scratch-common").Object
+local assert = require("rat-scratch-common").Debug.assert
 local Draw = require("rat-scratch-pipeline.Draw")
 local IndirectDispatch = require("rat-scratch-pipeline.IndirectDispatch")
 local IndirectDraw = require("rat-scratch-pipeline.IndirectDraw")
@@ -11,7 +12,8 @@ local IndirectDraw = require("rat-scratch-pipeline.IndirectDraw")
 --- @field private indirectDispatchBuffer love.GraphicsBuffer
 --- @field private sortDepthBuffer love.GraphicsBuffer
 --- @field private sortDepthScratchBuffer love.GraphicsBuffer
---- @overload fun(camerasBuffer: RatScratch.Pipeline.CameraBuffer): RatScratch.Pipeline.CullResult
+--- @field private lodErrorThresholdScale number
+--- @overload fun(camerasBuffer: RatScratch.Pipeline.CameraBuffer, lodErrorThresholdScale?: number): RatScratch.Pipeline.CullResult
 local CullResult = Object()
 
 CullResult.SORT_CLUSTER_FORMAT = {
@@ -23,10 +25,14 @@ CullResult.SORT_CLUSTER_FORMAT = {
 CullResult.DEFAULT_DRAW_PADDING = 16
 CullResult.DRAW_INDEX_BIT_COUNT = 24
 CullResult.MAX_DRAW_CAPACITY = 2 ^ CullResult.DRAW_INDEX_BIT_COUNT
+CullResult.DEFAULT_LOD_ERROR_THRESHOLD_SCALE = 1
 
 --- @param camerasBuffer RatScratch.Pipeline.CameraBuffer
-function CullResult:new(camerasBuffer)
+--- @param lodErrorThresholdScale? number
+function CullResult:new(camerasBuffer, lodErrorThresholdScale)
 	self.camerasBuffer = camerasBuffer
+	self.lodErrorThresholdScale = lodErrorThresholdScale
+		or CullResult.DEFAULT_LOD_ERROR_THRESHOLD_SCALE
 
 	self.indirectDrawBuffer = love.graphics.newBuffer(
 		IndirectDraw.INDIRECT_DRAW_FORMAT,
@@ -44,6 +50,21 @@ end
 --- @return RatScratch.Pipeline.CameraBuffer
 function CullResult:getCamerasBuffer()
 	return self.camerasBuffer
+end
+
+--- @return number
+function CullResult:getLODErrorThresholdScale()
+	return self.lodErrorThresholdScale
+end
+
+--- @param value number
+function CullResult:setLODErrorThresholdScale(value)
+	assert(
+		value > 0,
+		"LOD error threshold scale must be > 0, got %s",
+		tostring(value)
+	)
+	self.lodErrorThresholdScale = value
 end
 
 --- @return love.GraphicsBuffer

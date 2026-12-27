@@ -22,6 +22,12 @@
         "default": [512, 512]
       },
       {
+        "key": "pipeline.properties.shadow.lodErrorThresholdScale",
+        "identifier": "RAT_SCRATCH_PIPELINE_CONFIG_SHADOW_LOD_ERROR_THRESHOLD_SCALE",
+        "format": "float",
+        "default": [4]
+      },
+      {
         "key": "pipeline.properties.lighting.cellsSizeInPixels",
         "identifier": "RAT_SCRATCH_PIPELINE_CONFIG_LIGHT_CELL_SIZE_IN_PIXELS",
         "format": "uint32vec2",

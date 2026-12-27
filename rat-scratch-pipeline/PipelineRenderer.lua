@@ -343,6 +343,13 @@ function PipelineRenderer:cull(qualityPreset, scene, result)
 		cullShader:send("rat_DrawCount", inputDrawCount)
 	end
 
+	if cullShader:hasUniform("rat_LODErrorThresholdScale") then
+		cullShader:send(
+			"rat_LODErrorThresholdScale",
+			result:getLODErrorThresholdScale()
+		)
+	end
+
 	result:getCamerasBuffer():bind(cullShader)
 
 	local localX, localY = cullShader:getLocalThreadgroupSize()

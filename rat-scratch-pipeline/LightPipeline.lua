@@ -294,7 +294,14 @@ function LightPipeline:update()
 end
 
 function LightPipeline:newCullResult()
-	return CullResult(self.camerasBuffer)
+	local runtime = self:getPipelineRuntime()
+	return CullResult(
+		self.camerasBuffer,
+		runtime:getCurrentProperty(
+			runtime:getDefaultQualityPreset(),
+			"pipeline.properties.shadow.lodErrorThresholdScale"
+		)
+	)
 end
 
 function LightPipeline:newShadowBlurDoubleBufferResult()

@@ -1,6 +1,8 @@
 #include "@Generated/Pipeline/Config.common.glsl"
 #include "@Pipeline/Common/Camera.common.glsl"
 
+uniform float rat_LODErrorThresholdScale;
+
 float ratCalculateScreenError(RatScratchPipelineCamera camera, vec3 boundsPosition, float boundsRadius, float error)
 {
 	float factor = ratGetCameraErrorFactor(camera);
@@ -47,7 +49,7 @@ bool ratSphereInsideFrustum(RatScratchPipelineCamera camera, vec3 position, floa
 bool ratSelectGroupLOD(RatScratchPipelineCamera camera, RatScratchPipelineMeshClusterGroup clusterGroup,
 					   mat4 worldTransform)
 {
-	float errorThreshold = RAT_SCRATCH_PIPELINE_CONFIG_LOD_ERROR_THRESHOLD;
+	float errorThreshold = RAT_SCRATCH_PIPELINE_CONFIG_LOD_ERROR_THRESHOLD * rat_LODErrorThresholdScale;
 
 	vec4 groupBoundsPositionRadius = clusterGroup.boundsPositionRadius;
 	ratTransformBoundsSphere(worldTransform, groupBoundsPositionRadius.xyz, groupBoundsPositionRadius.w);
@@ -69,7 +71,7 @@ bool ratSelectGroupLOD(RatScratchPipelineCamera camera, RatScratchPipelineMeshCl
 bool ratSelectClusterLOD(RatScratchPipelineCamera camera, RatScratchPipelineMeshCluster cluster, uint groupOffset,
 						 mat4 worldTransform)
 {
-	float errorThreshold = RAT_SCRATCH_PIPELINE_CONFIG_LOD_ERROR_THRESHOLD;
+	float errorThreshold = RAT_SCRATCH_PIPELINE_CONFIG_LOD_ERROR_THRESHOLD * rat_LODErrorThresholdScale;
 
 	if (cluster.refinedIndex < 0)
 	{
