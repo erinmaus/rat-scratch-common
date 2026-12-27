@@ -13,6 +13,8 @@ local ResourceLoader = Object()
 ResourceLoader.INPUT_CHANNEL = love.thread.newChannel()
 ResourceLoader.OUTPUT_CHANNEL = love.thread.newChannel()
 
+ResourceLoader.PEEK_INTERVAL_SECONDS = 1
+
 local call = function(func, ...)
 	return true, func(...)
 end
@@ -35,9 +37,11 @@ end
 function ResourceLoader.initialize()
 	local processorCount = math.max(love.system.getProcessorCount() - 2, 4)
 
-	--- @type love.Thread[]
+	--- @type { thread: love.Thread, channel: love.Channel}[]
 	local threads = {}
 	for i = 1, processorCount do
+		local channel = love.thread.newChannel()
+
 		local thread = RatScratchModule.newThread(
 			PATH,
 			("%s/Threads/ResourceLoaderThread.lua"):format(
@@ -45,26 +49,22 @@ function ResourceLoader.initialize()
 			),
 			ResourceLoader.OUTPUT_CHANNEL,
 			ResourceLoader.INPUT_CHANNEL,
+			channel,
 			i
 		)
 
-		thread:start(
-			ResourceLoader.OUTPUT_CHANNEL,
-			ResourceLoader.INPUT_CHANNEL,
-			i
-		)
-
-		table.insert(threads, thread)
+		table.insert(threads, { thread = thread, channel = channel })
 	end
 
 	local handle = newproxy(true)
 	getmetatable(handle).__gc = function()
-		for _ = 1, #threads do
-			ResourceLoader.OUTPUT_CHANNEL:push({ type = "quit" })
+		print("collecting...", "#", #threads)
+		for _, thread in ipairs(threads) do
+			thread.channel:push({ type = "quit" })
 		end
 
 		for _, thread in ipairs(threads) do
-			thread:wait()
+			thread.thread:wait()
 		end
 	end
 
@@ -189,14 +189,33 @@ function ResourceLoader.update()
 		end
 	until not event
 
-	for _, resource in pairs(ResourceLoader.RESOURCE_ID_TO_RESOURCE) do
-		if resource.reloading == 0 then
-			ResourceLoader.OUTPUT_CHANNEL:push({
-				type = "peek",
-				resourceID = resource.id,
-				modifiedTimes = resource.modifiedTimes,
-			})
+	ResourceLoader._peek()
+end
+
+do
+	local previousPeekTime = love.timer.getTime()
+
+	--- @private
+	function ResourceLoader._peek()
+		local currentPeekTime = love.timer.getTime()
+		if
+			currentPeekTime
+			< previousPeekTime + ResourceLoader.PEEK_INTERVAL_SECONDS
+		then
+			return
 		end
+
+		for _, resource in pairs(ResourceLoader.RESOURCE_ID_TO_RESOURCE) do
+			if resource.reloading == 0 then
+				ResourceLoader.OUTPUT_CHANNEL:push({
+					type = "peek",
+					resourceID = resource.id,
+					modifiedTimes = resource.modifiedTimes,
+				})
+			end
+		end
+
+		previousPeekTime = currentPeekTime
 	end
 end
 

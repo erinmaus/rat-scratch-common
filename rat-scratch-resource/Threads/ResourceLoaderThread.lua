@@ -3,7 +3,7 @@ local ResourceArguments = require("rat-scratch-resource.ResourceArguments")
 local ResourceLoaderTask = require("rat-scratch-resource.ResourceLoaderTask")
 
 --- @type love.Channel, love.Channel
-local inputChannel, outputChannel, threadID = ...
+local inputChannel, outputChannel, quitChannel, threadID = ...
 
 ResourceLoaderTask.initialize(threadID)
 
@@ -12,7 +12,17 @@ local resourceTypes = {}
 
 local isRunning = true
 while isRunning do
-	local event = inputChannel:demand()
+	local event = quitChannel:pop()
+	if not event then
+		event = inputChannel:pop()
+	end
+
+	if not event then
+		love.timer.sleep(0.01)
+
+		continue
+	end
+
 	if event.type == "quit" then
 		isRunning = false
 	elseif event.type == "load" then
