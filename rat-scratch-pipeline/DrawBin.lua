@@ -18,16 +18,16 @@ end
 
 --- @param pipelineRenderer RatScratch.Pipeline.PipelineRenderer
 --- @param qualityPreset string
---- @param maskResult RatScratch.Pipeline.SortedCullResult
+--- @param sortedCullResult RatScratch.Pipeline.SortedCullResult
 --- @return boolean
-function DrawBin:update(pipelineRenderer, qualityPreset, maskResult)
+function DrawBin:update(pipelineRenderer, qualityPreset, sortedCullResult)
 	self.result:clear()
 
 	if
 		not pipelineRenderer:countDrawBin(
 			qualityPreset,
 			self.result,
-			maskResult
+			sortedCullResult
 		)
 	then
 		return false

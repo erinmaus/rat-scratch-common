@@ -9,7 +9,8 @@ local IndirectDispatch = require("rat-scratch-pipeline.IndirectDispatch")
 --- @field private sortDepthBuffer love.GraphicsBuffer
 --- @field private sortDepthScratchBuffer love.GraphicsBuffer
 --- @field private sortMode integer
---- @overload fun(cullResult: RatScratch.Pipeline.FilteredCullResult, index: integer, sign: -1 | 1, sortMode?: integer): RatScratch.Pipeline.SortedCullResult
+--- @field private shaderSource integer
+--- @overload fun(cullResult: RatScratch.Pipeline.FilteredCullResult, index: integer, sign: -1 | 1, sortMode?: integer, shaderSource?: integer): RatScratch.Pipeline.SortedCullResult
 local SortedCullResult = Object()
 
 SortedCullResult.SORT_SIGN_OPAQUE = -1
@@ -18,6 +19,10 @@ SortedCullResult.SORT_SIGN_MASK = -1
 
 SortedCullResult.SORT_MODE_DEPTH = 0
 SortedCullResult.SORT_MODE_MATERIAL_DEPTH = 1
+
+SortedCullResult.SHADER_SOURCE_SELF = 0
+SortedCullResult.SHADER_SOURCE_MASK = 1
+SortedCullResult.SHADER_SOURCE_BLEND = 2
 
 SortedCullResult.SORT_CLUSTER_FORMAT = {
 	{ location = 0, name = "depthKey", format = "uint32" },
@@ -29,19 +34,29 @@ SortedCullResult.SORT_CLUSTER_FORMAT = {
 --- @param index integer
 --- @param sign -1 | 1
 --- @param sortMode? integer
-function SortedCullResult:new(cullResult, index, sign, sortMode)
+--- @param shaderSource? integer
+function SortedCullResult:new(cullResult, index, sign, sortMode, shaderSource)
 	sortMode = sortMode or SortedCullResult.SORT_MODE_DEPTH
+	shaderSource = shaderSource or SortedCullResult.SHADER_SOURCE_SELF
 	assert(
 		sortMode == SortedCullResult.SORT_MODE_DEPTH
 			or sortMode == SortedCullResult.SORT_MODE_MATERIAL_DEPTH,
 		"sort mode must be SORT_MODE_DEPTH or SORT_MODE_MATERIAL_DEPTH, got %s",
 		sortMode
 	)
+	assert(
+		shaderSource == SortedCullResult.SHADER_SOURCE_SELF
+			or shaderSource == SortedCullResult.SHADER_SOURCE_MASK
+			or shaderSource == SortedCullResult.SHADER_SOURCE_BLEND,
+		"shader source must be SHADER_SOURCE_SELF, SHADER_SOURCE_MASK, or SHADER_SOURCE_BLEND, got %s",
+		shaderSource
+	)
 
 	self.cullResult = cullResult
 	self.index = index
 	self.sign = sign
 	self.sortMode = sortMode
+	self.shaderSource = shaderSource
 
 	self.indirectDispatchBuffer = love.graphics.newBuffer(
 		IndirectDispatch.INDIRECT_DISPATCH_FORMAT,
@@ -61,6 +76,11 @@ end
 --- @return integer
 function SortedCullResult:getSortMode()
 	return self.sortMode
+end
+
+--- @return integer
+function SortedCullResult:getShaderSource()
+	return self.shaderSource
 end
 
 --- @return love.GraphicsBuffer

@@ -17,6 +17,8 @@ local PostProcess = require("rat-scratch-pipeline.PostProcess")
 local ReflectionProbePipeline =
 	require("rat-scratch-pipeline.ReflectionProbePipeline")
 local SortedCullResult = require("rat-scratch-pipeline.SortedCullResult")
+local TranslucentBinResult =
+	require("rat-scratch-pipeline.TranslucentBinResult")
 
 --- @class RatScratch.Pipeline.PipelineRenderer : RatScratch.Common.BaseObject
 --- @field private pipelineRuntime RatScratch.Pipeline.PipelineRuntime
@@ -115,6 +117,16 @@ function PipelineRenderer:new(pipelineRuntime)
 
 	self.drawBinPrepareIndirectShader = pipelineRuntime:loadComputeShader(
 		"@Pipeline/Base/DrawBin/PrepareIndirect.compute.glsl",
+		pipelineRuntime:getDefaultQualityPreset()
+	)
+
+	self.translucentCountShader = pipelineRuntime:loadComputeShader(
+		"@Pipeline/Base/Translucent/Count.compute.glsl",
+		pipelineRuntime:getDefaultQualityPreset()
+	)
+
+	self.translucentScatterShader = pipelineRuntime:loadComputeShader(
+		"@Pipeline/Base/Translucent/Scatter.compute.glsl",
 		pipelineRuntime:getDefaultQualityPreset()
 	)
 end
@@ -542,6 +554,10 @@ function PipelineRenderer:_prepareSort(qualityPreset, scene, result)
 		shader:send("rat_MaterialBits", materialBits)
 	end
 
+	if shader:hasUniform("rat_ShaderSource") then
+		shader:send("rat_ShaderSource", result:getShaderSource())
+	end
+
 	if shader:hasUniform("rat_IndirectDrawsBuffer") then
 		shader:send("rat_IndirectDrawsBuffer", result:getIndirectDrawBuffer())
 	end
@@ -636,7 +652,7 @@ end
 --- @param visibilityRenderBuffer RatScratch.Pipeline.RenderBuffer
 --- @param result RatScratch.Pipeline.OpaqueBinResult
 --- @return boolean
-function PipelineRenderer:resolve(
+function PipelineRenderer:resolveOpaque(
 	qualityPreset,
 	sortedCullResult,
 	visibilityRenderBuffer,
@@ -721,25 +737,120 @@ function PipelineRenderer:resolve(
 end
 
 --- @param qualityPreset string
---- @param result RatScratch.Pipeline.OpaqueBinResult
---- @param scanChain RatScratch.Pipeline.ScanChain
+--- @param sortedCullResult RatScratch.Pipeline.SortedCullResult
+--- @param result RatScratch.Pipeline.TranslucentBinResult
 --- @return boolean
-function PipelineRenderer:scan(qualityPreset, result, scanChain)
+function PipelineRenderer:resolveTranslucent(
+	qualityPreset,
+	sortedCullResult,
+	result
+)
 	assert(
-		Object.isDerived(OpaqueBinResult, Object.getType(result)),
-		"result must be a RatScratch.Pipeline.OpaqueBinResult"
-	)
-	assert(
-		scanChain:getQualityPreset() == qualityPreset,
-		"scan chain quality preset '%s' does not match scan quality preset '%s'",
-		scanChain:getQualityPreset(),
-		qualityPreset
+		Object.isDerived(TranslucentBinResult, Object.getType(result)),
+		"result must be a RatScratch.Pipeline.TranslucentBinResult"
 	)
 
-	if not scanChain:getIsReady() then
+	if not self.translucentCountShader:getIsReady() then
 		return false
 	end
 
+	assert(
+		result:getIsReady(),
+		"translucent bin result must be resized and bound before counting"
+	)
+	assert(
+		sortedCullResult:getDrawsBuffer() ~= nil,
+		"sorted cull result has no draws buffer; run the sort pass before resolving"
+	)
+
+	local camerasBuffer = sortedCullResult:getCamerasBuffer()
+
+	if camerasBuffer:getActiveCameraBuffer():getCount() == 0 then
+		return true
+	end
+
+	local shader = self.translucentCountShader:get()
+	self:_bindWorldUniforms(shader, qualityPreset)
+
+	local activeCameraCount = camerasBuffer:getActiveCameraCount()
+
+	if shader:hasUniform("rat_DrawsBuffer") then
+		shader:send("rat_DrawsBuffer", sortedCullResult:getDrawsBuffer())
+	end
+
+	if shader:hasUniform("rat_TranslucentFragmentsBuffer") then
+		shader:send(
+			"rat_TranslucentFragmentsBuffer",
+			result:getFragmentBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_TranslucentFragmentCount") then
+		shader:send(
+			"rat_TranslucentFragmentCount",
+			result:getFragmentCountRenderBuffer():getCanvas(1)
+		)
+	end
+
+	if shader:hasUniform("rat_MaterialLightModelFragmentCountsBuffer") then
+		shader:send(
+			"rat_MaterialLightModelFragmentCountsBuffer",
+			result:getMaterialLightModelPixelCountsBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_LayersBuffer") then
+		shader:send(
+			"rat_LayersBuffer",
+			camerasBuffer:getActiveCameraBuffer():getBuffer()
+		)
+	end
+
+	local width = result:getWidth()
+	local height = result:getHeight()
+	local cameraCount = result:getCameraCount()
+
+	PipelineRenderer._sendScreenSize(shader, width, height)
+
+	if shader:hasUniform("rat_CameraCount") then
+		shader:send("rat_CameraCount", cameraCount)
+	end
+
+	local localX, localY = shader:getLocalThreadgroupSize()
+
+	love.graphics.dispatchThreadgroups(
+		shader,
+		math.max(math.ceil(width / localX), 1),
+		math.max(math.ceil(height / localY), 1),
+		math.max(activeCameraCount, 1)
+	)
+
+	return true
+end
+
+--- @private
+--- @param result RatScratch.Pipeline.TranslucentBinResult
+--- @param scanChain RatScratch.Pipeline.ScanChain
+--- @return boolean
+function PipelineRenderer:_scanTranslucent(result, scanChain)
+	assert(
+		result:getIsReady(),
+		"translucent bin result must be resized and bound before scanning"
+	)
+
+	scanChain:dispatchCountScan(
+		result:getMaterialLightModelPixelCountsBuffer(),
+		result:getMaterialLightModelCount()
+	)
+
+	return true
+end
+
+--- @private
+--- @param result RatScratch.Pipeline.OpaqueBinResult
+--- @param scanChain RatScratch.Pipeline.ScanChain
+--- @return boolean
+function PipelineRenderer:_scanOpaque(result, scanChain)
 	assert(
 		result:getIsReady(),
 		"opaque bin result must be resized before scanning"
@@ -760,14 +871,139 @@ function PipelineRenderer:scan(qualityPreset, result, scanChain)
 end
 
 --- @param qualityPreset string
---- @param result RatScratch.Pipeline.OpaqueBinResult
+--- @param result RatScratch.Pipeline.OpaqueBinResult | RatScratch.Pipeline.TranslucentBinResult
+--- @param scanChain RatScratch.Pipeline.ScanChain
 --- @return boolean
-function PipelineRenderer:scatter(qualityPreset, result)
+function PipelineRenderer:scan(qualityPreset, result, scanChain)
+	local isTranslucent =
+		Object.isDerived(TranslucentBinResult, Object.getType(result))
 	assert(
-		Object.isDerived(OpaqueBinResult, Object.getType(result)),
-		"result must be a RatScratch.Pipeline.OpaqueBinResult"
+		isTranslucent
+			or Object.isDerived(OpaqueBinResult, Object.getType(result)),
+		"result must be a RatScratch.Pipeline.OpaqueBinResult or RatScratch.Pipeline.TranslucentBinResult"
+	)
+	assert(
+		scanChain:getQualityPreset() == qualityPreset,
+		"scan chain quality preset '%s' does not match scan quality preset '%s'",
+		scanChain:getQualityPreset(),
+		qualityPreset
 	)
 
+	if not scanChain:getIsReady() then
+		return false
+	end
+
+	if isTranslucent then
+		--- @cast result RatScratch.Pipeline.TranslucentBinResult
+
+		return self:_scanTranslucent(result, scanChain)
+	end
+
+	--- @cast result RatScratch.Pipeline.OpaqueBinResult
+
+	return self:_scanOpaque(result, scanChain)
+end
+
+--- @private
+--- @param qualityPreset string
+--- @param sortedCullResult RatScratch.Pipeline.SortedCullResult
+--- @param result RatScratch.Pipeline.TranslucentBinResult
+--- @return boolean
+function PipelineRenderer:_scatterTranslucent(
+	qualityPreset,
+	sortedCullResult,
+	result
+)
+	if not self.translucentScatterShader:getIsReady() then
+		return false
+	end
+
+	assert(
+		result:getIsReady(),
+		"translucent bin result must be resized and bound before scattering"
+	)
+	assert(
+		sortedCullResult:getDrawsBuffer() ~= nil,
+		"sorted cull result has no draws buffer; run the sort pass before scattering"
+	)
+
+	local camerasBuffer = sortedCullResult:getCamerasBuffer()
+
+	if camerasBuffer:getActiveCameraBuffer():getCount() == 0 then
+		return true
+	end
+
+	local shader = self.translucentScatterShader:get()
+	self:_bindWorldUniforms(shader, qualityPreset)
+
+	local activeCameraCount = camerasBuffer:getActiveCameraCount()
+
+	if shader:hasUniform("rat_DrawsBuffer") then
+		shader:send("rat_DrawsBuffer", sortedCullResult:getDrawsBuffer())
+	end
+
+	if shader:hasUniform("rat_TranslucentFragmentsBuffer") then
+		shader:send(
+			"rat_TranslucentFragmentsBuffer",
+			result:getFragmentBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_TranslucentFragmentCount") then
+		shader:send(
+			"rat_TranslucentFragmentCount",
+			result:getFragmentCountRenderBuffer():getCanvas(1)
+		)
+	end
+
+	if shader:hasUniform("rat_MaterialLightModelFragmentCountsBuffer") then
+		shader:send(
+			"rat_MaterialLightModelFragmentCountsBuffer",
+			result:getMaterialLightModelPixelCountsBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_MaterialLightModelFragmentIndicesBuffer") then
+		shader:send(
+			"rat_MaterialLightModelFragmentIndicesBuffer",
+			result:getMaterialLightModelIndicesBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_LayersBuffer") then
+		shader:send(
+			"rat_LayersBuffer",
+			camerasBuffer:getActiveCameraBuffer():getBuffer()
+		)
+	end
+
+	local width = result:getWidth()
+	local height = result:getHeight()
+	local cameraCount = result:getCameraCount()
+
+	PipelineRenderer._sendScreenSize(shader, width, height)
+
+	if shader:hasUniform("rat_CameraCount") then
+		shader:send("rat_CameraCount", cameraCount)
+	end
+
+	local localX, localY = shader:getLocalThreadgroupSize()
+
+	love.graphics.dispatchThreadgroups(
+		shader,
+		math.max(math.ceil(width / localX), 1),
+		math.max(math.ceil(height / localY), 1),
+		math.max(activeCameraCount, 1)
+	)
+
+	return true
+end
+
+--- @private
+--- @param qualityPreset string
+--- @param result RatScratch.Pipeline.OpaqueBinResult
+--- @return boolean
+function PipelineRenderer:_scatterOpaque(qualityPreset, result)
 	if not self.scatterShader:getIsReady() then
 		return false
 	end
@@ -857,23 +1093,71 @@ function PipelineRenderer:scatter(qualityPreset, result)
 end
 
 --- @param qualityPreset string
---- @param result RatScratch.Pipeline.OpaqueBinResult
+--- @param sortedCullResult RatScratch.Pipeline.SortedCullResult
+--- @param result RatScratch.Pipeline.OpaqueBinResult | RatScratch.Pipeline.TranslucentBinResult
+--- @return boolean
+function PipelineRenderer:scatter(qualityPreset, sortedCullResult, result)
+	local isTranslucent =
+		Object.isDerived(TranslucentBinResult, Object.getType(result))
+	assert(
+		isTranslucent
+			or Object.isDerived(OpaqueBinResult, Object.getType(result)),
+		"result must be a RatScratch.Pipeline.OpaqueBinResult or RatScratch.Pipeline.TranslucentBinResult"
+	)
+
+	if isTranslucent then
+		--- @cast result RatScratch.Pipeline.TranslucentBinResult
+
+		return self:_scatterTranslucent(qualityPreset, sortedCullResult, result)
+	end
+
+	--- @cast result RatScratch.Pipeline.OpaqueBinResult
+
+	return self:_scatterOpaque(qualityPreset, result)
+end
+
+--- @param qualityPreset string
+--- @param result RatScratch.Pipeline.OpaqueBinResult | RatScratch.Pipeline.TranslucentBinResult
 --- @return boolean
 function PipelineRenderer:prepareShadeIndirect(qualityPreset, result)
+	local isTranslucent =
+		Object.isDerived(TranslucentBinResult, Object.getType(result))
+	assert(
+		isTranslucent
+			or Object.isDerived(OpaqueBinResult, Object.getType(result)),
+		"result must be a RatScratch.Pipeline.OpaqueBinResult or RatScratch.Pipeline.TranslucentBinResult"
+	)
+
 	if not self.prepareShadeShader:getIsReady() then
 		return false
+	end
+
+	local stage, count, countsBuffer, indirectDispatchBuffer
+
+	if isTranslucent then
+		--- @cast result RatScratch.Pipeline.TranslucentBinResult
+
+		stage = "shadeLight"
+		count = result:getMaterialLightModelCount()
+		countsBuffer = result:getMaterialLightModelPixelCountsBuffer()
+		indirectDispatchBuffer =
+			result:getMaterialLightModelIndirectDispatchBuffer()
+	else
+		--- @cast result RatScratch.Pipeline.OpaqueBinResult
+
+		stage = "shade"
+		count = result:getMaterialCount()
+		countsBuffer = result:getMaterialPixelCountsBuffer()
+		indirectDispatchBuffer = result:getMaterialIndirectDispatchBuffer()
 	end
 
 	local materialPipeline = self.world:getPipeline(MaterialPipeline)
 
 	local threadgroupSizeX
 
-	for materialIndex = 1, result:getMaterialCount() do
-		local shaderResource = materialPipeline:getComputeShader(
-			qualityPreset,
-			"shade",
-			materialIndex
-		)
+	for index = 1, count do
+		local shaderResource =
+			materialPipeline:getComputeShader(qualityPreset, stage, index)
 
 		if not (shaderResource and shaderResource:getIsReady()) then
 			return false
@@ -886,25 +1170,19 @@ function PipelineRenderer:prepareShadeIndirect(qualityPreset, result)
 
 	local shader = self.prepareShadeShader:get()
 
-	if shader:hasUniform("rat_MaterialPixelCountsBuffer") then
-		shader:send(
-			"rat_MaterialPixelCountsBuffer",
-			result:getMaterialPixelCountsBuffer()
-		)
+	if shader:hasUniform("rat_PixelCountsBuffer") then
+		shader:send("rat_PixelCountsBuffer", countsBuffer)
 	end
 
 	if shader:hasUniform("rat_IndirectDispatchesBuffer") then
-		shader:send(
-			"rat_IndirectDispatchesBuffer",
-			result:getMaterialIndirectDispatchBuffer()
-		)
+		shader:send("rat_IndirectDispatchesBuffer", indirectDispatchBuffer)
 	end
 
 	if shader:hasUniform("rat_LocalThreadgroupSizeX") then
 		shader:send("rat_LocalThreadgroupSizeX", threadgroupSizeX)
 	end
 
-	love.graphics.dispatchThreadgroups(shader, result:getMaterialCount(), 1, 1)
+	love.graphics.dispatchThreadgroups(shader, count, 1, 1)
 
 	return true
 end
@@ -1002,6 +1280,10 @@ function PipelineRenderer:countDrawBin(qualityPreset, binResult, drawResult)
 	)
 
 	self:_bindWorldUniforms(shader, qualityPreset)
+
+	if shader:hasUniform("rat_ShaderSource") then
+		shader:send("rat_ShaderSource", drawResult:getShaderSource())
+	end
 
 	if shader:hasUniform("rat_DrawsBuffer") then
 		shader:send("rat_DrawsBuffer", drawResult:getDrawsBuffer())

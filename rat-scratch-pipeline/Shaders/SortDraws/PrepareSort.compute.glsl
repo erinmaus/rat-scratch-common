@@ -21,6 +21,7 @@ shared uint rat_SharedDrawCount;
 
 uniform float rat_DepthSign;
 uniform uint rat_MaterialBits;
+uniform uint rat_ShaderSource;
 
 void computemain()
 {
@@ -55,15 +56,15 @@ void computemain()
 		RatScratchPipelineMeshInstance meshInstance = rat_MeshInstances[draw.meshInstanceIndex];
 		uint materialInstanceIndex = meshInstance.materialInstanceIndex;
 		RatScratchPipelineMaterialInstance materialInstance = rat_MaterialInstances[materialInstanceIndex];
-		uint maskMaterialDefinitionIndex =
-			rat_MaterialDefinitions[materialInstance.materialDefinitionIndex].maskMaterialDefinitionIndex;
+		uint materialDefinitionIndex =
+			ratMaterialGetParentShader(materialInstance.materialDefinitionIndex, rat_ShaderSource);
 		if (rat_MaterialBits >= RAT_SCRATCH_PIPELINE_SORT_KEY_BIT_COUNT)
 		{
-			key = maskMaterialDefinitionIndex;
+			key = materialDefinitionIndex;
 		}
 		else
 		{
-			key = (maskMaterialDefinitionIndex << (RAT_SCRATCH_PIPELINE_SORT_KEY_BIT_COUNT - rat_MaterialBits)) |
+			key = (materialDefinitionIndex << (RAT_SCRATCH_PIPELINE_SORT_KEY_BIT_COUNT - rat_MaterialBits)) |
 				  (depthKey >> rat_MaterialBits);
 		}
 	}

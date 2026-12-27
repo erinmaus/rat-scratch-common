@@ -239,7 +239,7 @@ end
 --- @param pipelineRenderer RatScratch.Pipeline.PipelineRenderer
 --- @return boolean
 function OpaqueRenderPass:_dispatchResolve(pipelineRenderer)
-	return pipelineRenderer:resolve(
+	return pipelineRenderer:resolveOpaque(
 		self:getQualityPreset(),
 		self.sortedCullResult,
 		self.visibilityRenderPass:getRenderBuffer(),
@@ -262,7 +262,11 @@ end
 --- @param pipelineRenderer RatScratch.Pipeline.PipelineRenderer
 --- @return boolean
 function OpaqueRenderPass:_dispatchScatter(pipelineRenderer)
-	return pipelineRenderer:scatter(self:getQualityPreset(), self.binResult)
+	return pipelineRenderer:scatter(
+		self:getQualityPreset(),
+		self.sortedCullResult,
+		self.binResult
+	)
 end
 
 --- @param pipelineRenderer RatScratch.Pipeline.PipelineRenderer

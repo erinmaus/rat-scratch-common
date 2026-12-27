@@ -15,3 +15,18 @@ uint ratGetMaterialPropertyUniformsBase(in RatScratchPipelineDraw draw)
 {
 	return rat_MaterialInstances[rat_MeshInstances[draw.meshInstanceIndex].materialInstanceIndex].propertyIndexCount.x;
 }
+
+uint ratMaterialGetParentShader(uint materialDefinition, uint shaderSource)
+{
+	if (shaderSource == RAT_SCRATCH_SHADER_SOURCE_MASK)
+	{
+		return rat_MaterialDefinitions[materialDefinition].maskMaterialDefinitionIndex;
+	}
+
+	if (shaderSource == RAT_SCRATCH_SHADER_SOURCE_BLEND)
+	{
+		return rat_MaterialDefinitions[materialDefinition].blendMaterialDefinitionIndex;
+	}
+
+	return materialDefinition;
+}

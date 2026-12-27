@@ -5,9 +5,9 @@
 
 layout(local_size_x = 1) in;
 
-restrict readonly buffer rat_MaterialPixelCountsBuffer
+restrict readonly buffer rat_PixelCountsBuffer
 {
-	RatScratchPipelinePixelCounts rat_MaterialPixelCounts[];
+	RatScratchPipelinePixelCounts rat_PixelCounts[];
 };
 
 restrict writeonly buffer rat_IndirectDispatchesBuffer
@@ -20,7 +20,7 @@ uniform uint rat_LocalThreadgroupSizeX;
 void computemain()
 {
 	uint index = gl_GlobalInvocationID.x;
-	RatScratchPipelinePixelCounts counts = rat_MaterialPixelCounts[index];
+	RatScratchPipelinePixelCounts counts = rat_PixelCounts[index];
 
 	rat_IndirectDispatches[index].dispatchX =
 		max((counts.currentCount + rat_LocalThreadgroupSizeX - 1u) / rat_LocalThreadgroupSizeX, 1u);
