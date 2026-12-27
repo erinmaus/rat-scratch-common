@@ -15,7 +15,7 @@ layout(local_size_x = 64, local_size_y = 1, local_size_z = 1) in;
 #include "@Pipeline/Bin/Types.common.glsl"
 
 #include "@Generated/Pipeline/Vertex/Vertex.vert.glsl"
-#include "./Properties.template.glsl"
+#include "@Pipeline/Base/Compute/Properties.template.glsl"
 
 restrict buffer rat_MaterialPropertyOverflowDataBuffer
 {
@@ -46,31 +46,12 @@ restrict readonly buffer rat_ObjectInstanceBoneTransformsBuffer
 
 layout(r32ui) restrict readonly uniform uimage2DArray rat_Visibility;
 
-uniform uvec2 rat_ScreenSize;
 uniform uint rat_CameraCount;
 uniform uint rat_MaterialIndex;
 
-#include "./Shade/Attachments.template.glsl"
-#include "./Shade/VertexOutput.template.glsl"
-#include "./Shade/Build.template.glsl"
-#include "./Shade/Interpolate.template.glsl"
-#include "./Shade/ApplyMaterial.template.glsl"
-#include "./Shade/Material.template.glsl"
-
-RatScratchPipelineVertex ratShadeImplGetRawVertex(RatScratchPipelineDraw draw, uint vertexIndex)
-{
-	RatScratchPipelineVertex vertex;
-	uint staticIndex = rat_Indices[draw.indexOffset + vertexIndex] + draw.staticBaseVertexOffset;
-	ratGetStaticVertex(vertex, staticIndex);
-
-	if (draw.boneOffsetCount.y > 0)
-	{
-		uint skinnedIndex = rat_Indices[draw.indexOffset + vertexIndex] + draw.skinnedBaseVertexOffset;
-		ratGetSkinnedVertex(vertex, skinnedIndex);
-	}
-
-	return vertex;
-}
+#include "@Pipeline/Base/Opaque/Shade/Attachments.template.glsl"
+#include "@Pipeline/Base/Compute/Shade/Sample.common.glsl"
+#include "@Pipeline/Base/Opaque/Shade/Store.template.glsl"
 
 void computemain()
 {
@@ -99,27 +80,11 @@ void computemain()
 	RatScratchPipelineCamera camera = rat_Cameras[pixel.z];
 	uint triangleIndex = ratUnpackVisibilityTriangleIndex(visibility);
 
-	RatScratchPipelineVertex rawVertex1 = ratShadeImplGetRawVertex(draw, triangleIndex * 3u + 0u);
-	RatScratchPipelineVertex rawVertex2 = ratShadeImplGetRawVertex(draw, triangleIndex * 3u + 1u);
-	RatScratchPipelineVertex rawVertex3 = ratShadeImplGetRawVertex(draw, triangleIndex * 3u + 2u);
-
-	RatScratchPipelineVertexOutput vertex1;
-	ratShadeImplGetVertexOutput(rawVertex1, draw, camera, vertex1);
-	RatScratchPipelineVertexOutput vertex2;
-	ratShadeImplGetVertexOutput(rawVertex2, draw, camera, vertex2);
-	RatScratchPipelineVertexOutput vertex3;
-	ratShadeImplGetVertexOutput(rawVertex3, draw, camera, vertex3);
-
-	RatScratchPipelineVertexOutput fragment;
-	if (!ratShadeImplInterpolateVertexOutputs(vertex1, vertex2, vertex3, pixel, fragment))
+	RatScratchPipelineMaterialProperties fragmentOutput;
+	if (!ratShadeImplSampleFragment(pixel, draw, camera, triangleIndex, fragmentOutput))
 	{
 		return;
 	}
-
-	RatScratchPipelineMaterialProperties fragmentOutput;
-	ratClearMaterialProperties(fragmentOutput);
-
-	ratShadeImplApplyMaterial(fragment, draw, fragmentOutput);
 
 	ratShadeImplStoreMaterial(pixel, fragmentOutput);
 }

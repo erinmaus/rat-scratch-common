@@ -15,8 +15,7 @@ layout(local_size_x = 8, local_size_y = 8, local_size_z = 1) in;
 #include "@Pipeline/Bin/Types.common.glsl"
 
 #include "@Generated/Pipeline/Config.common.glsl"
-#include "./Properties.template.glsl"
-#include "@Pipeline/Base/Light/ApplyLightsImpl.common.glsl"
+#include "@Pipeline/Base/Compute/Properties.template.glsl"
 
 restrict buffer rat_MaterialPropertyOverflowDataBuffer
 {
@@ -40,11 +39,8 @@ uniform uint rat_LightModelInstanceIndex;
 
 uniform sampler2DArray rat_DepthTexture;
 
-#include "./Light/Attachments.template.glsl"
-#include "./Light/Material.template.glsl"
-#include "./Light/Types.common.glsl"
-#include "./Light/DefaultApplyLights.common.glsl"
-#include "./Light/DefaultResolve.common.glsl"
+#include "@Pipeline/Base/Opaque/Light/Attachments.template.glsl"
+#include "@Pipeline/Base/Compute/Light/Apply.common.glsl"
 
 void computemain()
 {
@@ -68,33 +64,7 @@ void computemain()
 		return;
 	}
 
-	RatScratchPipelineCamera camera = rat_Cameras[pixel.z];
-
-	vec2 screenPosition = ratWindowSpaceToScreenSpace(vec2(pixel.xy) + vec2(0.5), rat_ScreenSize);
 	float depth = texelFetch(rat_DepthTexture, ivec3(pixel.xy, pixel.z), 0).x;
-
-	RatScratchPipelineLightGeometry geometry;
-	geometry.surfaceWorldPosition = ratScreenPositionToWorldPosition(camera, vec3(screenPosition, depth));
-	geometry.viewDirection = normalize(ratGetCameraPosition(camera) - geometry.surfaceWorldPosition);
-
-	RatScratchPipelineLightResult result;
-	ratClearLightResult(result);
-
-	uvec3 lightCoordinate, lightDimensions;
-	ratApplyLightsImplGetLightDimensionsCoordinate(vec3(screenPosition, depth), lightCoordinate, lightDimensions);
-
-	uint lightCount =
-		rat_LightCountIndices[ratApplyLightsImplGetIndex(uvec3(0, lightCoordinate.yz), lightDimensions, pixel.z)];
-	lightCount = min(lightCount, RAT_SCRATCH_PIPELINE_CONFIG_MAX_LIGHTS_PER_CELL);
-
-	for (uint lightIndex = 0u; lightIndex < lightCount; ++lightIndex)
-	{
-		uint lightEntry = rat_LightCountIndices[ratApplyLightsImplGetIndex(uvec3(lightIndex + 1u, lightCoordinate.yz),
-																		   lightDimensions, pixel.z)];
-		ratLightImplApplyLight(geometry, properties, rat_Lights[lightEntry], result);
-	}
-
-	RatScratchPipelineResolvedFragment resolved;
-	ratLightImplResolve(result, properties, resolved);
+	RatScratchPipelineResolvedFragment resolved = ratLightImplApplyLights(pixel, depth, properties);
 	imageStore(rat_LightOutput, pixel, resolved.color);
 }

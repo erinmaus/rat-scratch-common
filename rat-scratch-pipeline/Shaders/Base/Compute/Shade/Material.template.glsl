@@ -5,9 +5,3 @@ void ratShadeImplApplyMaterial(in RatScratchPipelineVertexOutput fragment, in Ra
 {
 	ratApply<%- material.name -%>Material(fragment, draw, result);
 }
-
-void ratShadeImplStoreMaterial(ivec3 pixel,
-							   in RatScratchPipelineMaterialProperties fragmentOutput)
-{
-	ratStore<%- material.name -%>Properties(pixel, fragmentOutput);
-}

@@ -5,8 +5,7 @@
 #include "@Pipeline/Common/Index.common.glsl"
 #include "@Pipeline/Common/PBR.common.glsl"
 #include "@Pipeline/Common/Textures/Reflection.common.glsl"
-
-uniform uvec2 rat_ScreenSize;
+#include "@Pipeline/Common/Screen.common.glsl"
 
 void ratApplyLightsImplGetDimensionsCoordinate(vec3 position, uvec2 cellSizeInPixels, uint countPerCell,
 											   out uvec3 coordinate, out uvec3 dimensions)
