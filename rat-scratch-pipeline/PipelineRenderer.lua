@@ -85,6 +85,16 @@ function PipelineRenderer:new(pipelineRuntime)
 		pipelineRuntime:getDefaultQualityPreset()
 	)
 
+	self.multiSortHistogramShader = pipelineRuntime:loadComputeShader(
+		"@Pipeline/SortDraws/MultiSortHistogram.compute.glsl",
+		pipelineRuntime:getDefaultQualityPreset()
+	)
+
+	self.multiSortScatterShader = pipelineRuntime:loadComputeShader(
+		"@Pipeline/SortDraws/MultiSortScatter.compute.glsl",
+		pipelineRuntime:getDefaultQualityPreset()
+	)
+
 	self.finishDepthSortShader = pipelineRuntime:loadComputeShader(
 		"@Pipeline/SortDraws/FinishSort.compute.glsl",
 		pipelineRuntime:getDefaultQualityPreset()
@@ -581,6 +591,80 @@ function PipelineRenderer:_prepareSort(qualityPreset, scene, result)
 end
 
 --- @private
+--- @param shader love.Shader
+--- @param result RatScratch.Pipeline.SortedCullResult
+function PipelineRenderer:_bindMultiSortShader(shader, result)
+	if shader:hasUniform("rat_IndirectDrawsBuffer") then
+		shader:send("rat_IndirectDrawsBuffer", result:getIndirectDrawBuffer())
+	end
+
+	if shader:hasUniform("rat_SortedClusterElementsBuffer") then
+		shader:send("rat_SortedClusterElementsBuffer", result:getSortBuffer())
+	end
+
+	if shader:hasUniform("rat_SortedClusterElementsScratchBuffer") then
+		shader:send(
+			"rat_SortedClusterElementsScratchBuffer",
+			result:getSortScratchBuffer()
+		)
+	end
+
+	if shader:hasUniform("rat_MultiSortHistogramsBuffer") then
+		shader:send(
+			"rat_MultiSortHistogramsBuffer",
+			result:getMultiSortHistogramsBuffer()
+		)
+	end
+end
+
+--- @private
+--- @param result RatScratch.Pipeline.SortedCullResult
+--- @return boolean
+function PipelineRenderer:_sortMulti(result)
+	if not self.prepareDepthSortIndirectShader:getIsReady() then
+		return false
+	end
+
+	if not self.prepareDepthSortShader:getIsReady() then
+		return false
+	end
+
+	if not self.finishDepthSortShader:getIsReady() then
+		return false
+	end
+
+	if not self.multiSortHistogramShader:getIsReady() then
+		return false
+	end
+
+	if not self.multiSortScatterShader:getIsReady() then
+		return false
+	end
+
+	local histogramShader = self.multiSortHistogramShader:get()
+	local scatterShader = self.multiSortScatterShader:get()
+	local dispatchBuffer = result:getMultiSortDispatchBuffer()
+
+	self:_bindMultiSortShader(histogramShader, result)
+	self:_bindMultiSortShader(scatterShader, result)
+
+	for iteration = 0, SortedCullResult.MULTI_SORT_ITERATIONS - 1 do
+		if histogramShader:hasUniform("rat_RadixIteration") then
+			histogramShader:send("rat_RadixIteration", iteration)
+		end
+
+		if scatterShader:hasUniform("rat_RadixIteration") then
+			scatterShader:send("rat_RadixIteration", iteration)
+		end
+
+		love.graphics.dispatchIndirect(histogramShader, dispatchBuffer)
+		love.graphics.dispatchIndirect(scatterShader, dispatchBuffer)
+	end
+
+	return true
+end
+
+--- @private
 --- @param result RatScratch.Pipeline.SortedCullResult
 function PipelineRenderer:_sort(result)
 	if not self.depthSortDrawsShader:getIsReady() then
@@ -649,7 +733,11 @@ function PipelineRenderer:sort(qualityPreset, scene, result)
 
 	self:_prepareSortIndirect(result)
 	self:_prepareSort(qualityPreset, scene, result)
-	self:_sort(result)
+
+	if not self:_sortMulti(result) then
+		self:_sort(result)
+	end
+
 	self:_finishSort(result)
 end
 
