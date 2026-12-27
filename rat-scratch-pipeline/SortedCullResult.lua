@@ -6,6 +6,7 @@ local IndirectDispatch = require("rat-scratch-pipeline.IndirectDispatch")
 --- @class RatScratch.Pipeline.SortedCullResult : RatScratch.Common.BaseObject
 --- @field private cullResult RatScratch.Pipeline.FilteredCullResult
 --- @field private drawsBuffer love.GraphicsBuffer
+--- @field private scratchDrawsBuffer love.GraphicsBuffer
 --- @field private sortDepthBuffer love.GraphicsBuffer
 --- @field private sortDepthScratchBuffer love.GraphicsBuffer
 --- @field private sortMode integer
@@ -85,17 +86,22 @@ end
 
 --- @return love.GraphicsBuffer
 function SortedCullResult:getDrawsBuffer()
-	return self.inputDrawsBuffer
+	return self.drawsBuffer
 end
 
 --- @return love.GraphicsBuffer
-function SortedCullResult:getOtherDrawsBuffer()
-	return self.outputDrawsBuffer
+function SortedCullResult:getSourceDrawsBuffer()
+	return self.cullResult:getOutputDrawBuffer(self.index)
+end
+
+--- @return love.GraphicsBuffer
+function SortedCullResult:getScratchDrawsBuffer()
+	return self.scratchDrawsBuffer
 end
 
 function SortedCullResult:swapDrawBuffers()
-	self.inputDrawsBuffer, self.outputDrawsBuffer =
-		self.outputDrawsBuffer, self.inputDrawsBuffer
+	self.drawsBuffer, self.scratchDrawsBuffer =
+		self.scratchDrawsBuffer, self.drawsBuffer
 end
 
 function SortedCullResult:getSortBuffer()
@@ -119,19 +125,16 @@ end
 function SortedCullResult:reserveDraws()
 	local count = self.cullResult:getInputDrawBuffer():getElementCount()
 
-	if
-		not self.inputDrawsBuffer
-		or count > self.inputDrawsBuffer:getElementCount()
-	then
+	if not self.drawsBuffer or count > self.drawsBuffer:getElementCount() then
 		count = math.max(count, 1)
 
-		self.inputDrawsBuffer = love.graphics.newBuffer(
+		self.drawsBuffer = love.graphics.newBuffer(
 			Draw.DRAW_FORMAT,
 			count,
 			{ shaderstorage = true }
 		)
 
-		self.outputDrawsBuffer = love.graphics.newBuffer(
+		self.scratchDrawsBuffer = love.graphics.newBuffer(
 			Draw.DRAW_FORMAT,
 			count,
 			{ shaderstorage = true }
@@ -149,13 +152,6 @@ function SortedCullResult:reserveDraws()
 			{ shaderstorage = true }
 		)
 	end
-end
-
-function SortedCullResult:copyDraws()
-	love.graphics.copyBuffer(
-		self.cullResult:getOutputDrawBuffer(self.index),
-		self.inputDrawsBuffer
-	)
 end
 
 return SortedCullResult

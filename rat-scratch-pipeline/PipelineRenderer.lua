@@ -563,7 +563,7 @@ function PipelineRenderer:_prepareSort(qualityPreset, scene, result)
 	end
 
 	if shader:hasUniform("rat_DrawsBuffer") then
-		shader:send("rat_DrawsBuffer", result:getDrawsBuffer())
+		shader:send("rat_DrawsBuffer", result:getSourceDrawsBuffer())
 	end
 
 	if shader:hasUniform("rat_SortedClusterElementsBuffer") then
@@ -587,7 +587,7 @@ function PipelineRenderer:_sort(result)
 	end
 
 	if shader:hasUniform("rat_DrawsBuffer") then
-		shader:send("rat_DrawsBuffer", result:getDrawsBuffer())
+		shader:send("rat_DrawsBuffer", result:getSourceDrawsBuffer())
 	end
 
 	if shader:hasUniform("rat_SortedClusterElementsBuffer") then
@@ -618,11 +618,11 @@ function PipelineRenderer:_finishSort(result)
 	end
 
 	if shader:hasUniform("rat_InputDrawsBuffer") then
-		shader:send("rat_InputDrawsBuffer", result:getDrawsBuffer())
+		shader:send("rat_InputDrawsBuffer", result:getSourceDrawsBuffer())
 	end
 
 	if shader:hasUniform("rat_OutputDrawsBuffer") then
-		shader:send("rat_OutputDrawsBuffer", result:getOtherDrawsBuffer())
+		shader:send("rat_OutputDrawsBuffer", result:getScratchDrawsBuffer())
 	end
 
 	if shader:hasUniform("rat_SortedClusterElementsBuffer") then
@@ -639,7 +639,6 @@ end
 --- @param result RatScratch.Pipeline.SortedCullResult
 function PipelineRenderer:sort(qualityPreset, scene, result)
 	result:reserveDraws()
-	result:copyDraws()
 
 	self:_prepareSortIndirect(result)
 	self:_prepareSort(qualityPreset, scene, result)
