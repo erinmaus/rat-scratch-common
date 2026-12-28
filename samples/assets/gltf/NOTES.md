@@ -20,6 +20,13 @@
   - rotation in-place
 - x = 6, z = 6, y = 8; goes from y = 0 .. 8, centered around xz
 
+# `room_cube.glb`
+
+- 128 triangles
+- sub-divided
+- no textures
+- x = 1, z = 1, y = 1; centered on origin
+
 # `room_pax.glb`
 
 - has texture on the walls & some cubes
