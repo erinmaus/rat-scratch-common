@@ -393,6 +393,10 @@ function RaycastWorld:_prepareDirtyScene(scene)
 	end
 
 	local tlas = sceneInfo.tlas
+	if tlas:getNodeCount() == 0 or tlas:getIndexCount() == 0 then
+		return
+	end
+
 	do
 		self.bvhNodesBuffer:registerOrResize(tlas, tlas:getNodeCount() + 1)
 		self.bvhNodesBuffer:copyTable(
@@ -432,6 +436,13 @@ do
 	function RaycastWorld:_flushDirtyScene(scene)
 		local sceneInfo = self.scenes[scene]
 		if not sceneInfo then
+			return
+		end
+
+		if
+			sceneInfo.tlas:getNodeCount() == 0
+			or sceneInfo.tlas:getIndexCount() == 0
+		then
 			return
 		end
 
