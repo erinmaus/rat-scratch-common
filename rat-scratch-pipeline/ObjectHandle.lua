@@ -795,6 +795,9 @@ end
 --- @param modelResource RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineModel>
 --- @param previousModel? RatScratch.Pipeline.Graphics3D.PipelineModel
 function ObjectHandle:_updateModel(modelResource, previousModel)
+	self.boundsDirty = true
+	self.transformedBoundsDirty = true
+
 	if not modelResource:getIsReady() then
 		return
 	end

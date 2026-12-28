@@ -129,6 +129,8 @@ function Scene:addObject(object)
 	elseif object:getIsDynamic() then
 		table.insert(self.dynamicObjects, object)
 	end
+
+	self:_makeBoundsDirty(object)
 end
 
 --- @private
@@ -139,6 +141,8 @@ function Scene:_makeBoundsDirty(object)
 	elseif object:getIsDynamic() then
 		self.dynamicObjectBoundsDirty = true
 	end
+
+	self.sceneBoundsDirty = true
 end
 
 --- @private
@@ -183,6 +187,8 @@ function Scene:removeObject(object)
 	elseif object:getIsDynamic() then
 		Table.remove(self.dynamicObjects, object)
 	end
+
+	self:_makeBoundsDirty(object)
 end
 
 --- @generic T : RatScratch.Pipeline.Light
