@@ -3,6 +3,7 @@ build/
 lib/
 jit/
 bin/
+.scratch/
 rat-scratch/
 .DS_Store
 *.tar.gz

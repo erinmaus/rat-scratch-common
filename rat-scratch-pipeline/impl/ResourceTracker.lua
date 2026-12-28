@@ -6,7 +6,7 @@ local ResourceTrackerEvent =
 	require("rat-scratch-pipeline.impl.ResourceTrackerEvent")
 
 --- @generic T
---- @class RatScratch.Pipeline.ResourceTracker<T> : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.ResourceTracker<T> : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.ResourceTracker<T>>
 --- @field private resources table<RatScratch.Resource.Resource<T>, integer>
 --- @field private valueToResource table<T, RatScratch.Resource.Resource<T>>
 --- @field private resourceValue table<RatScratch.Resource.Resource<T>, T>
@@ -15,7 +15,6 @@ local ResourceTrackerEvent =
 --- @field private dirtyResourcesByIndex RatScratch.Resource.Resource<T>[]
 --- @field private dirtyResourcePreviousValue table<RatScratch.Resource.Resource<T>, T>
 --- @field private dirtyObjects table<RatScratch.Pipeline.ObjectHandle, table<RatScratch.Resource.Resource<T>, true>>
---- @field private eventSource RatScratch.Common.EventSource<RatScratch.Pipeline.ResourceTracker<T>>
 --- @overload fun(): RatScratch.Pipeline.ResourceTracker
 local ResourceTracker = Object()
 
@@ -24,7 +23,6 @@ function ResourceTracker:new()
 	self.resourceValue = {}
 	self.objectsByResource = {}
 	self.valueToResource = setmetatable({}, { __mode = "k" })
-	self.eventSource = EventSource(self)
 
 	self.dirtyResources = {}
 	self.dirtyResourcesByIndex = {}
@@ -33,8 +31,7 @@ function ResourceTracker:new()
 	self.dirtyObjects = {}
 end
 
-ResourceTracker.listen, ResourceTracker.silence =
-	EventSource.mixin("eventSource")
+EventSource.mixin(ResourceTracker)
 
 --- @generic T
 --- @param self RatScratch.Pipeline.ResourceTracker<T>
@@ -65,9 +62,8 @@ function ResourceTracker:add(resource, object)
 	objects[object] = true
 
 	if isNew then
-		self.eventSource:process(
-			ResourceTrackerEvent.fromAdd(resource, objects)
-		)
+		self:getEventSource()
+			:process(ResourceTrackerEvent.fromAdd(resource, objects))
 		resource:listen(ResourceEvent.MODIFY, self._onResourceUpdate, self)
 	elseif resource:getIsReady() then
 		local resources = self.dirtyObjects[object]
@@ -125,7 +121,7 @@ function ResourceTracker:flush()
 		if count <= 0 then
 			resource:silence(ResourceEvent.MODIFY, self._onResourceUpdate, self)
 
-			self.eventSource:process(
+			self:getEventSource():process(
 				ResourceTrackerEvent.fromRemove(
 					resource,
 					self.resourceValue[resource]
@@ -144,7 +140,7 @@ function ResourceTracker:flush()
 
 	for _, resource in ipairs(self.dirtyResourcesByIndex) do
 		self.dirtyResources[resource] = nil
-		self.eventSource:process(
+		self:getEventSource():process(
 			ResourceTrackerEvent.fromUpdate(
 				resource,
 				self.dirtyResourcePreviousValue[resource],
@@ -155,7 +151,7 @@ function ResourceTracker:flush()
 
 	for object, dirtyResources in pairs(self.dirtyObjects) do
 		for resource in pairs(dirtyResources) do
-			self.eventSource:process(
+			self:getEventSource():process(
 				ResourceTrackerEvent.fromUpdate(
 					resource,
 					nil,

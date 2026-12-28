@@ -42,12 +42,20 @@ bool ratSampleShadowImplGetTextureSpaceCoordinate(uint cameraIndex, vec3 worldPo
 float ratSampleShadowTextureDirect(sampler2DArray atlasTexture, uint shadowTextureIndex, vec3 textureSpacePosition)
 {
 	textureSpacePosition.xy = clamp(textureSpacePosition.xy, vec2(0.0), vec2(1.0));
-	textureSpacePosition.xy = vec2(1.0) - textureSpacePosition.xy;
+	textureSpacePosition.y = 1.0 - textureSpacePosition.y;
 
 	RatScratchPipelineShadowTexture textureAtlasInfo = rat_ShadowTextures[shadowTextureIndex];
 	vec2 atlasTextureCoordinate = textureSpacePosition.xy * textureAtlasInfo.size + textureAtlasInfo.position;
 
+#ifdef COMPUTE
+
+	vec2 moments = textureLod(atlasTexture, vec3(atlasTextureCoordinate, textureAtlasInfo.layer), 0.0).rg;
+
+#else
+
 	vec2 moments = texture(atlasTexture, vec3(atlasTextureCoordinate, textureAtlasInfo.layer)).rg;
+
+#endif
 	return ratShadowTextureImplSampleCompareDepth(moments, textureSpacePosition.z);
 }
 

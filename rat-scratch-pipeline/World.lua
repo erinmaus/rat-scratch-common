@@ -15,9 +15,11 @@ local PipelineModel = require("rat-scratch-pipeline.Graphics3D.PipelineModel")
 local PipelineModelMeshPointer =
 	require("rat-scratch-pipeline.Resources.PipelineModelMeshPointer")
 local Pipelines = require("rat-scratch-pipeline.Pipelines")
+local RaycastWorld = require("rat-scratch-pipeline.RaycastWorld")
 local ResourceTracker = require("rat-scratch-pipeline.impl.ResourceTracker")
 local ResourceTrackerEvent =
 	require("rat-scratch-pipeline.impl.ResourceTrackerEvent")
+local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
 
 --- @class RatScratch.Pipeline.World : RatScratch.Common.BaseObject
 --- @field private pipelineRuntime RatScratch.Pipeline.PipelineRuntime
@@ -41,6 +43,7 @@ local World = Object()
 function World:new(pipelineRuntime)
 	self.pipelineRuntime = pipelineRuntime
 	self.pipelines = Pipelines(pipelineRuntime)
+	self.raycastWorld = RaycastWorld(self)
 
 	self.objectHandles = {}
 	self.dirtyObjectHandles = {}
@@ -140,6 +143,10 @@ function World:getPipeline(pipelineType)
 	return self.pipelines:get(pipelineType)
 end
 
+function World:getRaycastWorld()
+	return self.raycastWorld
+end
+
 --- @private
 --- @param resource RatScratch.Resource.Resource<RatScratch.Graphics.Graphics3D.Skeleton>
 function World:_tryAddSkeleton(resource)
@@ -194,6 +201,8 @@ function World:_tryAddModel(resource)
 	if not modelPipeline:hasModel(model) then
 		modelPipeline:addModel(model)
 	end
+
+	self.raycastWorld:addModel(model)
 end
 
 --- @private
@@ -207,6 +216,8 @@ function World:_tryRemoveModel(model)
 	if modelPipeline:hasModel(model) then
 		modelPipeline:removeModel(model)
 	end
+
+	self.raycastWorld:removeModel(model)
 end
 
 --- @private
@@ -309,9 +320,9 @@ function World:_tryAddTexture(resource)
 	end
 
 	local imageData = resource:get()
-	local materialPipeline = self.pipelines:get(MaterialPipeline)
-	if not materialPipeline:hasTexture(imageData) then
-		materialPipeline:addTexture(imageData)
+	local texturePipeline = self:getPipeline(TexturePipeline)
+	if not texturePipeline:hasTexture(imageData) then
+		texturePipeline:addTexture(imageData)
 	end
 end
 
@@ -322,9 +333,9 @@ function World:_tryRemoveTexture(imageData)
 		return
 	end
 
-	local materialPipeline = self.pipelines:get(MaterialPipeline)
-	if materialPipeline:hasTexture(imageData) then
-		materialPipeline:removeTexture(imageData)
+	local texturePipeline = self:getPipeline(TexturePipeline)
+	if texturePipeline:hasTexture(imageData) then
+		texturePipeline:removeTexture(imageData)
 	end
 end
 
@@ -353,8 +364,12 @@ function World:getModelInstancesHandle(object)
 	return self.objectHandleToModelInstancesHandle[object]
 end
 
-function World:newObject()
-	local objectHandle = ObjectHandle(self.nextObjectHandleID, self)
+--- @private
+--- @param transformType RatScratch.Pipeline.ObjectHandle.TransformType
+--- @return RatScratch.Pipeline.ObjectHandle
+function World:_newObject(transformType)
+	local objectHandle =
+		ObjectHandle(self.nextObjectHandleID, self, transformType)
 	self.objectHandles[objectHandle] = true
 	self.nextObjectHandleID = self.nextObjectHandleID + 1
 
@@ -405,7 +420,17 @@ function World:newObject()
 
 	self.pipelines:get(ObjectPipeline):addObject(objectHandle)
 
+	self.raycastWorld:addObjectHandle(objectHandle)
+
 	return objectHandle
+end
+
+function World:newStaticObject()
+	return self:_newObject("static")
+end
+
+function World:newDynamicObject()
+	return self:_newObject("dynamic")
 end
 
 --- @private
@@ -474,6 +499,8 @@ function World:freeObject(objectHandle)
 	)
 
 	self.pipelines:get(ObjectPipeline):removeObject(objectHandle)
+
+	self.raycastWorld:removeObjectHandle(objectHandle)
 end
 
 function World:updateObject(objectHandle)
@@ -564,7 +591,7 @@ end
 --- @private
 --- @param objectHandle RatScratch.Pipeline.ObjectHandle
 function World:_updateObjectHandleMaterials(objectHandle)
-	local materialPipeline = self.pipelines:get(MaterialPipeline)
+	local materialPipeline = self:getPipeline(MaterialPipeline)
 
 	local modelInstances = self.objectHandleToModelInstancesHandle[objectHandle]
 
@@ -579,7 +606,7 @@ function World:_updateObjectHandleMaterials(objectHandle)
 				local meshPointer =
 					PipelineModelMeshPointer.newModelMeshPointer(resource, i)
 				local materialInstance =
-					objectHandle:getMeshMaterial(meshPointer)
+					objectHandle:getModelMeshMaterial(meshPointer)
 				local index =
 					materialPipeline:getMaterialInstanceIndex(materialInstance)
 				modelInstances:setMaterial(resource, i, index)
@@ -664,10 +691,7 @@ function World:_updateObjectHandleDraw(objectHandle)
 					skinnedBaseVertexPointer
 				)
 				draw:setPointer("boneOffsetCount", bonesPointer)
-				draw:setPointer(
-					"indexOffset",
-					baseIndexPointer
-				)
+				draw:setPointer("indexOffset", baseIndexPointer)
 
 				currentDraw = currentDraw + 1
 			end
@@ -679,6 +703,7 @@ end
 function World:_updateObjectHandleDraws()
 	for objectHandle in pairs(self.dirtyObjectHandleDraws) do
 		self:_updateObjectHandleDraw(objectHandle)
+		self.raycastWorld:updateObjectHandleModels(objectHandle)
 		self.dirtyObjectHandleDraws[objectHandle] = nil
 	end
 end
@@ -692,7 +717,10 @@ function World:_updateObjectHandles()
 end
 
 function World:flush()
+	self.raycastWorld:flush()
+
 	self.pipelines:get(AnimationPipeline):flush()
+	self.pipelines:get(TexturePipeline):flush()
 	self.pipelines:get(MaterialPipeline):flush()
 	self.pipelines:get(ModelPipeline):flush()
 
@@ -710,7 +738,7 @@ function World:flush()
 	end
 
 	self.pipelines:get(AnimationPipeline):update()
-	self.pipelines:get(MaterialPipeline):update()
+	self:getPipeline(MaterialPipeline):update()
 	self.pipelines:get(ModelPipeline):update()
 
 	self.pipelines:get(ObjectPipeline):update()

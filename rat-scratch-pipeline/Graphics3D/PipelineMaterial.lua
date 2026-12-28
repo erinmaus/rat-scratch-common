@@ -1,5 +1,6 @@
 local Object = require("rat-scratch-common").Object
-local BufferFormat = require("rat-scratch-graphics.Graphics3D.BufferFormat")
+local Table = require("rat-scratch-common").Table
+local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local PipelineMaterialShaderSource =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialShaderSource")
 local PipelineMaterialUniform =
@@ -16,7 +17,11 @@ local PipelineMaterialUniform =
 --- @field private uniformsByName table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform>
 --- @field private passes table<RatScratch.Pipeline.Graphics3D.PipelineMaterial.Pass, boolean>
 --- @field private shader RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource
---- @overload fun(name: string, extends?: string, features: table<RatScratch.Pipeline.Graphics3D.PipelineMaterial.Feature, boolean>, format: RatScratch.Graphics.Graphics3D.BufferFormat, uniforms: RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform[], passes: table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterial.Pass>, shader: RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource): RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @field private properties string[]
+--- @field private propertiesByName table<string, boolean>
+--- @field private vertexOutputs RatScratch.Pipeline.Graphics3D.MaterialVertexOutput[]
+--- @field private vertexOutputsByName table<string, integer>
+--- @overload fun(name: string, extends?: string, features: table<RatScratch.Pipeline.Graphics3D.PipelineMaterial.Feature, boolean>, format: RatScratch.Graphics.Graphics3D.BufferFormat, uniforms: RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform[], passes: table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterial.Pass>, shader: RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource, properties: string[], vertexOutputs: RatScratch.Pipeline.Graphics3D.MaterialVertexOutput[]): RatScratch.Pipeline.Graphics3D.PipelineMaterial
 local PipelineMaterial = Object()
 
 --- @param name string
@@ -26,6 +31,8 @@ local PipelineMaterial = Object()
 --- @param uniforms RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform[]
 --- @param passes table<string, RatScratch.Pipeline.Graphics3D.PipelineMaterial.Pass>
 --- @param shader RatScratch.Pipeline.Graphics3D.PipelineMaterialShaderSource
+--- @param properties string[]
+--- @param vertexOutputs RatScratch.Pipeline.Graphics3D.MaterialVertexOutput[]
 function PipelineMaterial:new(
 	name,
 	extends,
@@ -33,36 +40,14 @@ function PipelineMaterial:new(
 	format,
 	uniforms,
 	passes,
-	shader
+	shader,
+	properties,
+	vertexOutputs
 )
 	self.name = name
 	self.extends = extends
 	self.features = features
 	self.format = format
-
-	local integerFormat = {}
-	local floatFormat = {}
-	for i = 1, self.format:getAttributeCount() do
-		local attributeLocation, attributeName, attributeFormat =
-			self.format:getAttribute(i)
-		local scalar = self.format:getScalarType(attributeLocation)
-		if BufferFormat.isFormatScalarInteger(scalar) then
-			table.insert(integerFormat, {
-				location = attributeLocation,
-				name = attributeName,
-				format = attributeFormat,
-			})
-		elseif BufferFormat.isFormatScalarFloat(scalar) then
-			table.insert(floatFormat, {
-				location = attributeLocation,
-				name = attributeName,
-				format = attributeFormat,
-			})
-		end
-	end
-
-	self.integerFormat = BufferFormat(integerFormat, true)
-	self.floatFormat = BufferFormat(floatFormat, true)
 
 	self.uniforms = uniforms
 	self.uniformsByName = {}
@@ -76,6 +61,15 @@ function PipelineMaterial:new(
 		forward = not not passes.forward,
 		deferred = not not passes.deferred,
 	}
+
+	self.properties = properties or {}
+	self.propertiesByName = Table.arrayToSet(self.properties)
+
+	self.vertexOutputs = vertexOutputs or {}
+	self.vertexOutputsByName = {}
+	for vertexOutputIndex, vertexOutput in ipairs(self.vertexOutputs) do
+		self.vertexOutputsByName[vertexOutput.output] = vertexOutputIndex
+	end
 end
 
 function PipelineMaterial:getName()
@@ -88,14 +82,6 @@ end
 
 function PipelineMaterial:getFormat()
 	return self.format
-end
-
-function PipelineMaterial:getIntegerFormat()
-	return self.integerFormat
-end
-
-function PipelineMaterial:getFloatFormat()
-	return self.floatFormat
 end
 
 function PipelineMaterial:getUniformCount()
@@ -124,6 +110,36 @@ end
 
 function PipelineMaterial:getIsDeferredCompatible()
 	return self.passes.deferred
+end
+
+--- @return integer
+function PipelineMaterial:getPropertyCount()
+	return #self.properties
+end
+
+--- @param index integer
+--- @return string
+function PipelineMaterial:getProperty(index)
+	return self.properties[index]
+end
+
+--- @param name string
+--- @return boolean
+function PipelineMaterial:hasProperty(name)
+	return self.propertiesByName[name] ~= nil
+end
+
+--- @return integer
+function PipelineMaterial:getVertexOutputCount()
+	return #self.vertexOutputs
+end
+
+--- @param key string | integer
+--- @return string, boolean
+function PipelineMaterial:getVertexOutput(key)
+	local vertexOutputIndex = self.vertexOutputsByName[key] or key
+	local vertexOutput = self.vertexOutputs[vertexOutputIndex]
+	return vertexOutput.output, vertexOutput.gradients
 end
 
 --- @param feature RatScratch.Pipeline.Graphics3D.PipelineMaterial.Feature
@@ -201,6 +217,53 @@ function PipelineMaterial.fromDefinition(materialDefinition)
 		end
 	end
 
+	local properties = materialDefinition.properties or {}
+	local propertiesByName = {}
+	for _, propertyName in ipairs(properties) do
+		assert(
+			type(propertyName) == "string" and #propertyName > 0,
+			"material %s declares an invalid lighting property name",
+			materialDefinition.name
+		)
+		assert(
+			not propertiesByName[propertyName],
+			"material %s declares lighting property '%s' more than once",
+			materialDefinition.name,
+			propertyName
+		)
+		propertiesByName[propertyName] = true
+	end
+
+	local vertexOutputDefinitions = materialDefinition.vertexOutputs or {}
+	local vertexOutputs = {}
+	local vertexOutputsByName = {}
+	for i, vertexOutputDefinition in ipairs(vertexOutputDefinitions) do
+		local output
+		local gradients = false
+		if type(vertexOutputDefinition) == "string" then
+			output = vertexOutputDefinition
+		elseif type(vertexOutputDefinition) == "table" then
+			output = vertexOutputDefinition.output
+			gradients = vertexOutputDefinition.gradients == true
+		end
+
+		assert(
+			type(output) == "string" and #output > 0,
+			"material %s declares an invalid vertex output name at index %d",
+			materialDefinition.name,
+			i
+		)
+
+		assert(
+			not vertexOutputsByName[output],
+			"material %s declares vertex output '%s' more than once",
+			materialDefinition.name,
+			output
+		)
+		vertexOutputsByName[output] = true
+		table.insert(vertexOutputs, { output = output, gradients = gradients })
+	end
+
 	return PipelineMaterial(
 		materialDefinition.name,
 		materialDefinition.extends,
@@ -208,7 +271,9 @@ function PipelineMaterial.fromDefinition(materialDefinition)
 		formatInstance,
 		uniforms,
 		passes,
-		shader
+		shader,
+		properties,
+		vertexOutputs
 	)
 end
 

@@ -133,6 +133,10 @@ local ATTRIBUTE_COMPONENTS = {
 	floatmat4x4 = 16,
 }
 
+function BufferFormat.isValidAttributeFormat(format)
+	return ATTRIBUTE_COMPONENTS[format] ~= nil
+end
+
 local EXPANDED_ATTRIBUTE_FORMAT = {
 	float = "floatvec4",
 	floatvec2 = "floatvec4",
@@ -176,16 +180,16 @@ local SHADER_TYPE = {
 	floatvec2 = "vec2",
 	floatvec3 = "vec3",
 	floatvec4 = "vec4",
-	int32 = "uint",
-	int32vec2 = "uvec2",
-	int32vec3 = "uvec3",
-	int32vec4 = "uvec4",
+	int32 = "int",
+	int32vec2 = "ivec2",
+	int32vec3 = "ivec3",
+	int32vec4 = "ivec4",
 	uint32 = "uint",
 	uint32vec2 = "uvec2",
 	uint32vec3 = "uvec3",
 	uint32vec4 = "uvec4",
 	floatmat2x2 = "mat2",
-	floatmat2x3 = "max2x3",
+	floatmat2x3 = "mat2x3",
 	floatmat2x4 = "mat2x4",
 	floatmat3x2 = "mat3x2",
 	floatmat3x3 = "mat3",
@@ -223,6 +227,18 @@ local SCALAR_TYPE = {
 	floatmat4x2 = "float",
 	floatmat4x3 = "float",
 	floatmat4x4 = "float",
+}
+
+local MATRIX_COLUMN_ROWS = {
+	floatmat2x2 = { 2, 2 },
+	floatmat2x3 = { 2, 3 },
+	floatmat2x4 = { 2, 4 },
+	floatmat3x2 = { 3, 2 },
+	floatmat3x3 = { 3, 3 },
+	floatmat3x4 = { 3, 4 },
+	floatmat4x2 = { 4, 2 },
+	floatmat4x3 = { 4, 3 },
+	floatmat4x4 = { 4, 4 },
 }
 
 local SCALAR_TO_FORMAT = {
@@ -279,8 +295,42 @@ local FLOAT_SCALAR_TYPES = {
 	float = true,
 }
 
+local SCALAR_MARSHAL_TRANSFORMS = {
+	float = {
+		uint32 = "floatBitsToUint",
+		int32 = "floatBitsToInt",
+	},
+	int32 = {
+		float = "intBitsToFloat",
+		uint32 = "uint",
+	},
+	uint32 = {
+		float = "uintBitsToFloat",
+		int32 = "int",
+	},
+	int16 = {},
+	uint16 = {},
+}
+
 local DEFAULT_MISSING_COMPONENT_VALUES =
 	{ 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0 }
+
+--- @param format string
+--- @return integer, integer
+function BufferFormat.getFormatDimensions(format)
+	local matrix = MATRIX_COLUMN_ROWS[format]
+
+	if matrix then
+		return unpack(matrix)
+	end
+
+	return BufferFormat.getFormatComponentCount(format), 1
+end
+
+--- @param format string
+function BufferFormat.isFormatMatrix(format)
+	return MATRIX_COLUMN_ROWS[format] ~= nil
+end
 
 --- @param format string
 function BufferFormat.getFormatScalar(format)
@@ -300,6 +350,29 @@ end
 --- @param format string
 function BufferFormat.getFormatShaderType(format)
 	return SHADER_TYPE[format]
+end
+
+--- @param fromFormat string
+--- @param toFormat string
+--- @return string
+function BufferFormat.getFormatMarshalTransform(fromFormat, toFormat)
+	local fromScalar = BufferFormat.getFormatScalar(fromFormat)
+	local toScalar = BufferFormat.getFormatScalar(toFormat)
+
+	if fromScalar == toScalar then
+		return BufferFormat.getFormatShaderType(toFormat)
+	end
+
+	local transform = SCALAR_MARSHAL_TRANSFORMS[fromScalar]
+		and SCALAR_MARSHAL_TRANSFORMS[fromScalar][toScalar]
+	assert(
+		transform,
+		"no lossless marshal transform from format '%s' to format '%s'",
+		fromFormat,
+		toFormat
+	)
+
+	return transform
 end
 
 --- @param scalar string
@@ -508,6 +581,7 @@ end
 
 --- @param format RatScratch.Graphics.Graphics3D.MeshFormatAttribute[] | RatScratch.Graphics.Graphics3D.BufferFormat
 --- @param baseFormat RatScratch.Graphics.Graphics3D.BufferFormatAttribute[]
+--- @return RatScratch.Graphics.Graphics3D.BufferFormat
 function BufferFormat.extendFormat(format, baseFormat)
 	--- @type RatScratch.Graphics.Graphics3D.BufferFormat
 	local formatInstance = Object.isDerived(
@@ -538,6 +612,24 @@ function BufferFormat.resetValue(format, vertex, offset)
 	for _, attribute in ipairs(formatInstance.format) do
 		formatInstance:fillExpandedValues(attribute.location, vertex, offset)
 	end
+end
+
+--- @param format RatScratch.Graphics.Graphics3D.MeshFormatAttribute[] | RatScratch.Graphics.Graphics3D.BufferFormat
+--- @param vertex number[]
+--- @param attribute number | string
+--- @param offset? integer
+--- @return number ...
+function BufferFormat.getValue(format, vertex, attribute, offset)
+	local formatInstance = Object.isDerived(
+		Object.getType(format),
+		BufferFormat
+	) and format or BufferFormat.get(format)
+	offset = offset or 0
+
+	local c, o = formatInstance:getCountOffset(attribute)
+	local i = o + offset
+	local j = o + c + offset - 1
+	return Table.unpack(vertex, i, j)
 end
 
 --- @param format RatScratch.Graphics.Graphics3D.MeshFormatAttribute[] | RatScratch.Graphics.Graphics3D.BufferFormat
@@ -873,7 +965,7 @@ end
 --- @param destinationOffset integer
 --- @param count integer
 --- @param source number[]
---- @param destination love.ByteData
+--- @param destination love.Data
 function BufferFormat.copyFromFlatTableToByteData(
 	format,
 	sourceIndex,
@@ -921,7 +1013,7 @@ end
 --- @param destinationOffset integer
 --- @param count integer
 --- @param source number[][]
---- @param destination love.ByteData
+--- @param destination love.Data
 function BufferFormat.copyFromTableToByteData(
 	format,
 	sourceIndex,
@@ -966,7 +1058,7 @@ end
 --- @param sourceOffset integer
 --- @param destinationIndex integer
 --- @param count integer
---- @param source love.ByteData
+--- @param source love.Data
 --- @param destination number[]
 function BufferFormat.copyFromByteDataToFlatTable(
 	format,
@@ -1019,7 +1111,7 @@ end
 --- @param sourceOffset integer
 --- @param destinationIndex integer
 --- @param count integer
---- @param source love.ByteData
+--- @param source love.Data
 --- @param destination number[][]
 function BufferFormat.copyFromByteDataToTable(
 	format,

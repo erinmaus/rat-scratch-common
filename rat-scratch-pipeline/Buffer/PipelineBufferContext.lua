@@ -10,7 +10,7 @@ local PipelineBufferContextEvent =
 local PipelinePointer = require("rat-scratch-pipeline.Buffer.PipelinePointer")
 
 --- @generic T
---- @class RatScratch.Pipeline.Buffer.PipelineBufferContext<T> : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.Buffer.PipelineBufferContext<T> : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.Buffer.PipelineBufferContext<T>>
 --- @overload fun(count: integer): RatScratch.Pipeline.Buffer.PipelineBufferContext<T>
 --- @field private instances any[][]
 --- @field private indexCountByInstance table<T, number[]>
@@ -20,6 +20,7 @@ local PipelinePointer = require("rat-scratch-pipeline.Buffer.PipelinePointer")
 --- @field private reservedCount integer
 --- @field private count integer
 --- @field private maxInstanceIndex integer
+--- @field private isCountDirty boolean
 --- @field private isCompacted boolean
 --- @field private instanceToPointer table<T, RatScratch.Pipeline.Buffer.PipelinePointer>
 local PipelineBufferContext = Object()
@@ -28,7 +29,6 @@ local PipelineBufferContext = Object()
 function PipelineBufferContext:new(count)
 	count = Common.nextPowerOfTwo(count)
 
-	self.eventSource = EventSource(self)
 	self.instances = {}
 	self.indexCountByInstance = {}
 	self.tablePool = TablePool()
@@ -38,6 +38,7 @@ function PipelineBufferContext:new(count)
 	self.minInstanceIndex = 0
 	self.maxInstanceIndex = 0
 	self.count = 0
+	self.isCountDirty = false
 	self.isCompacted = true
 	self.instanceToPointer = setmetatable({}, { __mode = "v" })
 
@@ -47,14 +48,17 @@ function PipelineBufferContext:new(count)
 	table.insert(self.freeInstancesByCount, freeInstance)
 end
 
-PipelineBufferContext.listen, PipelineBufferContext.silence =
-	EventSource.mixin("eventSource")
+EventSource.mixin(PipelineBufferContext)
 
 function PipelineBufferContext:getReservedCount()
 	return self.reservedCount
 end
 
 function PipelineBufferContext:getCount()
+	if self.isCountDirty then
+		self:_updateCount()
+		self.isCountDirty = false
+	end
 	return self.count
 end
 
@@ -103,14 +107,14 @@ function PipelineBufferContext:_resize(count)
 	local previousCount = self.reservedCount
 	self.reservedCount = reservedCount
 
-	self.eventSource:process(
+	self:getEventSource():process(
 		PipelineBufferContextEvent.fromResize(previousCount, reservedCount)
 	)
 end
 
 function PipelineBufferContext:compact()
 	if self.isCompacted then
-		return
+		return false
 	end
 
 	local n = 1
@@ -118,7 +122,7 @@ function PipelineBufferContext:compact()
 		local index, count, instance = unpack(instanceInfo)
 		instanceInfo[1] = n
 
-		self.eventSource:process(
+		self:getEventSource():process(
 			PipelineBufferContextEvent.fromCompact(instance, n, index, count)
 		)
 
@@ -130,7 +134,7 @@ function PipelineBufferContext:compact()
 		n = n + count
 	end
 
-	self:_recalculateCount()
+	self:_recalculateBounds()
 
 	for _, freeInstance in ipairs(self.freeInstancesByIndex) do
 		self.tablePool:free(freeInstance)
@@ -147,6 +151,7 @@ function PipelineBufferContext:compact()
 	table.insert(self.freeInstancesByIndex, freeInstance)
 
 	self.isCompacted = true
+	return true
 end
 
 --- @private
@@ -270,13 +275,11 @@ function PipelineBufferContext:_popFreeInstance(count)
 	local result = self.tablePool:pop()
 	result[1], result[2] = i, count
 
-	self:_recalculateCount()
-
 	return result
 end
 
 --- @private
-function PipelineBufferContext:_recalculateCount()
+function PipelineBufferContext:_recalculateBounds()
 	local firstInstanceInfo = self.instances[1]
 	local lastInstanceInfo = self.instances[#self.instances]
 
@@ -292,6 +295,17 @@ function PipelineBufferContext:_recalculateCount()
 	else
 		self.maxInstanceIndex = 0
 	end
+
+	self.isCountDirty = true
+end
+
+--- @private
+function PipelineBufferContext:_updateCount()
+	local total = 0
+	for _, instanceInfo in ipairs(self.instances) do
+		total = total + instanceInfo[2]
+	end
+	self.count = total
 end
 
 --- @generic T
@@ -355,11 +369,8 @@ function PipelineBufferContext:register(instance, count)
 		self._compareInstanceIndex
 	)
 	table.insert(self.instances, instanceIndex, instanceInfo)
-	self:_recalculateCount()
-
 	self.indexCountByInstance[instance] = instanceInfo
-
-	self.count = self.count + count
+	self:_recalculateBounds()
 
 	return self:getIndexCount(instance)
 end
@@ -381,6 +392,7 @@ function PipelineBufferContext:resize(instance, newCount)
 		self.isCompacted = false
 		instanceInfo[2] = newCount
 		self:_freeInstance(i + newCount, count - newCount)
+		self:_recalculateBounds()
 		return self:getIndexCount(instance)
 	end
 
@@ -399,6 +411,7 @@ function PipelineBufferContext:resize(instance, newCount)
 	else
 		freeInstance[1], freeInstance[2] = i + newCount, c - (newCount - count)
 		instanceInfo[2] = newCount
+		self:_recalculateBounds()
 	end
 
 	local pointer = self.instanceToPointer[instance]
@@ -406,7 +419,6 @@ function PipelineBufferContext:resize(instance, newCount)
 		pointer:move()
 	end
 
-	self.count = self.count + (newCount - count)
 	return self:getIndexCount(instance)
 end
 
@@ -442,7 +454,7 @@ function PipelineBufferContext:unregister(instance)
 		self.instanceToPointer[instance] = nil
 	end
 
-	self.count = self.count - count
+	self:_recalculateBounds()
 	self.isCompacted = false
 end
 

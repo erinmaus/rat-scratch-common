@@ -71,7 +71,7 @@ vec4 quaternionMultiply(vec4 a, vec4 b)
 	return result;
 }
 
-mat4 quaternionToMatrix(vec4 value)
+void quaternionToMatrix(vec4 value, out mat3 result)
 {
 	float qxx = value.x * value.x;
 	float qyy = value.y * value.y;
@@ -95,13 +95,15 @@ mat4 quaternionToMatrix(vec4 value)
 	float r23 = 2 * (qyz - qwx);
 	float r33 = 1 - 2 * (qxx + qyy);
 
-	return mat4(r11, r21, r31, 0.0,
+	result = mat3(r11, r21, r31, r12, r22, r32, r13, r23, r33);
+}
 
-				r12, r22, r32, 0.0,
+void quaternionToMatrix(vec4 value, out mat4 result)
+{
+	mat3 r;
+	quaternionToMatrix(value, r);
 
-				r13, r23, r33, 0.0,
-
-				0.0, 0.0, 0.0, 1.0);
+	result = mat4(r);
 }
 
 vec4 quaternionTransformVector(vec4 quaternion, vec4 position)

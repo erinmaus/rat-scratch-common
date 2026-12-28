@@ -7,10 +7,32 @@ local PipelineConfig = require("rat-scratch-pipeline.PipelineConfig")
 local PipelineProperty = require("rat-scratch-pipeline.PipelineProperty")
 local PipelineSetting = require("rat-scratch-pipeline.PipelineSetting")
 local RatScratchModule = require("lib.rat-scratch-module")
+local ResourceArguments = require("rat-scratch-resource.ResourceArguments")
+local ResourceLoader = require("rat-scratch-resource.ResourceLoader")
 local ShaderPreprocessor = require("rat-scratch-graphics.ShaderPreprocessor")
+local ShaderResourceType = require("rat-scratch-pipeline.ShaderResourceType")
 local json = require("lib.json")
 
 --- @alias RatScratch.Pipeline.PipelineProperties table<string, table<string, (number | integer | boolean)[]>>
+
+--- @alias RatScratch.Pipeline.PipelineRuntime.ConfigFlagShaderVariables {
+---   identifier: string,
+---   value: boolean,
+--- }
+
+--- @alias RatScratch.Pipeline.PipelineRuntime.ConfigPropertyShaderVariables {
+---   type: string,
+---   identifier: string,
+---   scalar: string,
+---   values: (number | integer)[],
+--- }
+
+--- @alias RatScratch.Pipeline.PipelineRuntime.ConfigShaderVariables {
+---   config: {
+---     properties: RatScratch.Pipeline.PipelineRuntime.ConfigPropertyShaderVariables[],
+---     flags: RatScratch.Pipeline.PipelineRuntime.ConfigFlagShaderVariables[],
+---   },
+--- }
 
 --- @class RatScratch.Pipeline.PipelineRuntime : RatScratch.Common.BaseObject
 --- @field defaultQualityPreset string
@@ -22,7 +44,7 @@ local json = require("lib.json")
 --- @field settings RatScratch.Pipeline.PipelineSetting[]
 --- @field settingsByKey table<string, RatScratch.Pipeline.PipelineSetting>
 --- @field propertyToSetting table<string, RatScratch.Pipeline.PipelineSetting>
---- @field virtualPaths table<string, table<string, string>>
+--- @field virtualPaths table<string, table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>>
 --- @overload fun(runtime: RatScratch.Pipeline.PipelineRuntimeConfig, config: RatScratch.Pipeline.PipelineConfig, currentProperties?: RatScratch.Pipeline.PipelineProperties): RatScratch.Pipeline.PipelineRuntime
 local PipelineRuntime = Object()
 
@@ -183,21 +205,11 @@ do
 	local _defaultShaderOptions
 
 	--- @private
-	--- @param virtualPaths table<string, string>?
+	--- @param virtualPaths table<string, RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies>?
 	--- @return RatScratch.Graphics.ShaderPreprocessOptions
 	function PipelineRuntime._getDefaultShaderOptions(virtualPaths)
 		if not _defaultShaderOptions then
-			_defaultShaderOptions = {
-				rootPath = ("%s/Shaders"):format(
-					RatScratchModule.getSelfPath("rat-scratch-graphics")
-				),
-				rootPaths = {
-					Pipeline = ("%s/Shaders"):format(
-						RatScratchModule.getSelfPath(PATH)
-					),
-					Generated = "generated:/",
-				},
-			}
+			_defaultShaderOptions = PipelineConfig.getDefaultShaderRoots()
 		end
 
 		_defaultShaderOptions.virtualPaths = virtualPaths
@@ -208,10 +220,11 @@ end
 
 --- @private
 --- @param qualityPreset string
-function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
-	local variables = {
-		RAT_SCRATCH_PROPERTIES = {},
-		RAT_SCRATCH_FLAGS = {},
+--- @return RatScratch.Pipeline.PipelineRuntime.ConfigShaderVariables
+function PipelineRuntime:_generateConfigShaderVariables(qualityPreset)
+	local config = {
+		properties = {},
+		flags = {},
 	}
 
 	for _, property in ipairs(self.properties) do
@@ -219,9 +232,9 @@ function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
 			self.currentProperties[qualityPreset][property:getKey()]
 
 		if property:getFormat() == "boolean" then
-			table.insert(variables.RAT_SCRATCH_FLAGS, {
-				RAT_SCRATCH_IDENTIFIER = property:getIdentifier(),
-				RAT_SCRATCH_VALUE = currentValue[1] and "true" or "false",
+			table.insert(config.flags, {
+				identifier = property:getIdentifier(),
+				value = currentValue[1],
 			})
 		else
 			local format = property:getFormat()
@@ -233,19 +246,25 @@ function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
 
 			local values = {}
 			for i = 1, componentCount do
-				table.insert(values, {
-					RAT_SCRATCH_SCALAR = scalarType,
-					RAT_SCRATCH_VALUE = currentValue[i] or 0,
-				})
+				table.insert(values, currentValue[i] or 0)
 			end
 
-			table.insert(variables.RAT_SCRATCH_PROPERTIES, {
-				RAT_SCRATCH_TYPE = shaderType,
-				RAT_SCRATCH_IDENTIFIER = property:getIdentifier(),
-				RAT_SCRATCH_VALUES = values,
+			table.insert(config.properties, {
+				type = shaderType,
+				identifier = property:getIdentifier(),
+				scalar = scalarType,
+				values = values,
 			})
 		end
 	end
+
+	return { config = config }
+end
+
+--- @private
+--- @param qualityPreset string
+function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
+	local variables = self:_generateConfigShaderVariables(qualityPreset)
 
 	local source, result = self:_preprocess(
 		"@Pipeline/Config/Config.template.glsl",
@@ -258,7 +277,10 @@ function PipelineRuntime:_loadConfigShaderForPreset(qualityPreset)
 	end
 
 	self.virtualPaths[qualityPreset] = {
-		["generated:/Pipeline/Config.common.glsl"] = source,
+		["generated:/Pipeline/Config.common.glsl"] = {
+			source = source,
+			dependencies = result and result.dependencies or {},
+		},
 	}
 end
 
@@ -274,6 +296,11 @@ end
 
 function PipelineRuntime:getConfig()
 	return self.config
+end
+
+--- @return RatScratch.Pipeline.LightModelProperties
+function PipelineRuntime:getLightModelProperties()
+	return self.config:getLightModelProperties()
 end
 
 --- @return integer
@@ -338,7 +365,7 @@ do
 		--- @type table<string, string>?
 		local rootPaths = destination.rootPaths or {}
 
-		--- @type table<string, string>?
+		--- @type table<string, string | RatScratch.Graphics.ShaderPreprocessOptionsVirtualPathWithDependencies> | false
 		local virtualPaths = destination.virtualPaths or {}
 
 		for k, v in pairs(source) do
@@ -355,10 +382,17 @@ do
 
 		if source.virtualPaths then
 			for k, v in pairs(source.virtualPaths) do
-				virtualPaths[k] = v
+				if type(v) == "table" and v.source ~= nil then
+					virtualPaths[k] = v
+				else
+					virtualPaths[k] = {
+						source = v.source,
+						dependencies = v.dependencies,
+					}
+				end
 			end
 		elseif source.virtualPaths == false then
-			virtualPaths = nil
+			virtualPaths = false
 		end
 
 		destination.rootPaths = rootPaths
@@ -395,7 +429,11 @@ do
 	--- @param qualityPreset? string
 	--- @param options? RatScratch.Graphics.ShaderPreprocessOptions
 	--- @return love.Shader
-	function PipelineRuntime:loadComputeShader(filename, qualityPreset, options)
+	function PipelineRuntime:loadComputeShaderSync(
+		filename,
+		qualityPreset,
+		options
+	)
 		local resultOptions = _getMergedOptions(
 			options,
 			PipelineRuntime._getDefaultShaderOptions(
@@ -406,12 +444,61 @@ do
 		return ShaderPreprocessor.newComputeShader(filename, resultOptions)
 	end
 
+	--- @param filename string
+	--- @param qualityPreset? string
+	--- @param options? RatScratch.Graphics.ShaderPreprocessOptions
+	--- @return RatScratch.Resource.Resource<love.Shader>
+	function PipelineRuntime:loadComputeShader(filename, qualityPreset, options)
+		local resultOptions = _getMergedOptions(
+			options,
+			PipelineRuntime._getDefaultShaderOptions(
+				self.virtualPaths[qualityPreset or self.defaultQualityPreset]
+			)
+		)
+
+		return ResourceLoader.load(
+			ShaderResourceType,
+			ResourceArguments.get({
+				computeFilename = filename,
+				options = resultOptions,
+			})
+		)
+	end
+
+	--- @param pixelFilename string
+	--- @param vertexFilename? string
+	--- @param qualityPreset? string
+	--- @param options? RatScratch.Graphics.ShaderPreprocessOptions
+	--- @return RatScratch.Resource.Resource<love.Shader>
+	function PipelineRuntime:loadShader(
+		pixelFilename,
+		vertexFilename,
+		qualityPreset,
+		options
+	)
+		local resultOptions = _getMergedOptions(
+			options,
+			PipelineRuntime._getDefaultShaderOptions(
+				self.virtualPaths[qualityPreset or self.defaultQualityPreset]
+			)
+		)
+
+		return ResourceLoader.load(
+			ShaderResourceType,
+			ResourceArguments.get({
+				pixelFilename = pixelFilename,
+				vertexFilename = vertexFilename,
+				options = resultOptions,
+			})
+		)
+	end
+
 	--- @param pixelFilename string
 	--- @param vertexFilename? string
 	--- @param qualityPreset? string
 	--- @param options? RatScratch.Graphics.ShaderPreprocessOptions
 	--- @return love.Shader
-	function PipelineRuntime:loadShader(
+	function PipelineRuntime:loadShaderSync(
 		pixelFilename,
 		vertexFilename,
 		qualityPreset,

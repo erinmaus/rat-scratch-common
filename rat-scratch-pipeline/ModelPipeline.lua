@@ -26,7 +26,7 @@ local Transform = require("rat-scratch-math").Transform
 --- @field private dirtyModelBuffers table<RatScratch.Pipeline.Graphics3D.PipelineModel, true>
 --- @field private modelInstances table<RatScratch.Pipeline.ModelPipeline.ModelInstancesHandle, true>
 --- @field private dirtyModelInstances table<RatScratch.Pipeline.ModelPipeline.ModelInstancesHandle, true>
---- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.ModelPipeline
+--- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.ModelPipeline
 local ModelPipeline = Object(Pipeline)
 
 ModelPipeline.MODEL_INSTANCE_FORMAT = {
@@ -36,7 +36,9 @@ ModelPipeline.MODEL_INSTANCE_FORMAT = {
 }
 
 ModelPipeline.MESH_INSTANCE_FORMAT = {
-	{ location = 0, name = "materialInstanceIndex", format = "uint32" },
+	{ location = 0, name = "modelInstanceIndex", format = "uint32" },
+	{ location = 1, name = "meshIndex", format = "uint32" },
+	{ location = 2, name = "materialInstanceIndex", format = "uint32" },
 }
 
 ModelPipeline.MODEL_FORMAT = {
@@ -49,9 +51,12 @@ ModelPipeline.MESH_FORMAT = {
 	{ location = 1, name = "clusterGroupIndexCount", format = "uint32vec2" },
 	{ location = 2, name = "clusterNodeIndexCount", format = "uint32vec2" },
 	{ location = 3, name = "clusterRootNodeCount", format = "uint32" },
-	{ location = 4, name = "indexOffset", format = "uint32" },
-	{ location = 5, name = "staticBaseVertexOffset", format = "uint32" },
-	{ location = 6, name = "skinnedBaseVertexOffset", format = "uint32" },
+	{ location = 5, name = "indexOffset", format = "uint32" },
+	{ location = 6, name = "meshletIndexOffset", format = "uint32" },
+	{ location = 7, name = "staticBaseVertexOffset", format = "uint32" },
+	{ location = 8, name = "skinnedBaseVertexOffset", format = "uint32" },
+	{ location = 9, name = "blasIndex", format = "uint32" },
+	{ location = 10, name = "blasIndicesIndex", format = "uint32" },
 }
 
 ModelPipeline.CLUSTER_FORMAT = {
@@ -59,12 +64,6 @@ ModelPipeline.CLUSTER_FORMAT = {
 	{ location = 1, name = "error", format = "float" },
 	{ location = 2, name = "refinedIndex", format = "int32" },
 	{ location = 3, name = "indexOffsetCount", format = "uint32vec2" },
-}
-
-ModelPipeline.SKINNED_CLUSTER_BOUNDS_FORMAT = {
-	{ location = 0, name = "centerRadius", format = "floatvec4" },
-	{ location = 1, name = "animationIndex", format = "uint32" },
-	{ location = 2, name = "bone", format = "uint32" },
 }
 
 ModelPipeline.INDEX_FORMAT = {
@@ -79,15 +78,13 @@ ModelPipeline.DEFAULT_VERTEX_COUNT = 2 ^ 20
 ModelPipeline.DEFAULT_MODEL_COUNT = 1024
 ModelPipeline.DEFAULT_MESH_COUNT = ModelPipeline.DEFAULT_MODEL_COUNT * 64
 ModelPipeline.DEFAULT_CLUSTER_COUNT = ModelPipeline.DEFAULT_MESH_COUNT * 64
-ModelPipeline.DEFAULT_CLUSTER_SKINNED_BOUNDS_COUNT = ModelPipeline.DEFAULT_CLUSTER_COUNT
-	* 4
 ModelPipeline.DEFAULT_MODEL_INSTANCE_COUNT = 2048
 ModelPipeline.DEFAULT_MESH_INSTANCE_COUNT = ModelPipeline.DEFAULT_MODEL_INSTANCE_COUNT
 	* 16
 
---- @param pipelineRuntime RatScratch.Pipeline.PipelineRuntime
-function ModelPipeline:new(pipelineRuntime)
-	Pipeline.new(self, pipelineRuntime)
+--- @param pipelines RatScratch.Pipeline.Pipelines
+function ModelPipeline:new(pipelines)
+	Pipeline.new(self, pipelines)
 
 	local staticFormats = {}
 	for i = 1, self:getPipelineConfig():getVertexFormatCountByRole("static") do
@@ -133,6 +130,8 @@ function ModelPipeline:new(pipelineRuntime)
 		ModelPipeline.DEFAULT_MODEL_COUNT
 	)
 
+	self.modelMeshBLASIndexCount = {}
+
 	self.meshesBuffer = PipelineBuffer(
 		ModelPipeline.MESH_FORMAT,
 		{ shaderstorage = true },
@@ -155,12 +154,6 @@ function ModelPipeline:new(pipelineRuntime)
 		PipelineLOD.NODE_FORMAT,
 		{ shaderstorage = true },
 		ModelPipeline.DEFAULT_CLUSTER_COUNT
-	)
-
-	self.clustersSkinnedBoundsBuffer = PipelineBuffer(
-		ModelPipeline.SKINNED_CLUSTER_BOUNDS_FORMAT,
-		{ shaderstorage = true },
-		ModelPipeline.DEFAULT_CLUSTER_SKINNED_BOUNDS_COUNT
 	)
 
 	self.modelInstancesBuffer = PipelineBuffer(
@@ -289,7 +282,8 @@ function ModelPipeline:addModel(model)
 			end
 		end
 
-		self.indexBuffer:register(mesh, mesh:getIndexCount())
+		self.indexBuffer:register(mesh, mesh:getMeshletIndexCount())
+		self.indexBuffer:register(mesh:getBLAS(), mesh:getIndexCount())
 	end
 end
 
@@ -324,7 +318,53 @@ function ModelPipeline:removeModel(model)
 		end
 
 		self.indexBuffer:unregister(mesh)
+		self.indexBuffer:unregister(mesh:getBLAS())
 	end
+end
+
+--- @param model RatScratch.Pipeline.Graphics3D.PipelineModel
+--- @param meshIndex integer
+--- @param blasIndex integer
+--- @param indicesIndex integer
+function ModelPipeline:setModelMeshBLASIndexIndicesIndex(
+	model,
+	meshIndex,
+	blasIndex,
+	indicesIndex
+)
+	local meshBLASIndexCounts = self.modelMeshBLASIndexCount[model]
+	if not meshBLASIndexCounts then
+		meshBLASIndexCounts = {}
+		self.modelMeshBLASIndexCount[model] = meshBLASIndexCounts
+	end
+
+	local indexCount = meshBLASIndexCounts[meshIndex]
+	if not indexCount then
+		indexCount = {}
+		meshBLASIndexCounts[meshIndex] = indexCount
+	end
+
+	if not (indexCount[1] == blasIndex and indexCount[2] == indicesIndex) then
+		indexCount[1], indexCount[2] = blasIndex, indicesIndex
+		self.dirtyModels[model] = true
+	end
+end
+
+--- @param model RatScratch.Pipeline.Graphics3D.PipelineModel
+--- @param meshIndex integer
+--- @return integer, integer
+function ModelPipeline:getModelMeshBLASIndexIndicesIndex(model, meshIndex)
+	local meshBLASIndexCounts = self.modelMeshBLASIndexCount[model]
+	if not meshBLASIndexCounts then
+		return 1, 0
+	end
+
+	local indexCount = meshBLASIndexCounts[meshIndex]
+	if not indexCount then
+		return 1, 0
+	end
+
+	return indexCount[1], indexCount[2]
 end
 
 --- @param model RatScratch.Pipeline.Graphics3D.PipelineModel
@@ -435,7 +475,7 @@ function ModelPipeline:_updateModelBuffer(model)
 		if self.skinnedVertexBuffer:has(mesh) then
 			for j = 1, self:getPipelineConfig():getVertexFormatCountByRole("skinned") do
 				local vertexBufferInfo = self:getPipelineConfig()
-					:getVertexFormatByRole("skinned", i)
+					:getVertexFormatByRole("skinned", j)
 				local vertexData =
 					mesh:getVertexData(vertexBufferInfo:getBufferName())
 				if vertexData then
@@ -444,7 +484,8 @@ function ModelPipeline:_updateModelBuffer(model)
 			end
 		end
 
-		self.indexBuffer:copyData(1, mesh, mesh:getIndexData())
+		self.indexBuffer:copyData(1, mesh, mesh:getMeshletIndexData())
+		self.indexBuffer:copyData(1, mesh:getBLAS(), mesh:getIndexData())
 	end
 end
 
@@ -485,11 +526,14 @@ function ModelPipeline:_updateMesh(model, mesh, meshIndex)
 		self.meshClusterGroupsBuffer:getIndexCount(mesh)
 	local nodeIndex, nodeCount = self.meshClusterNodesBuffer:getIndexCount(mesh)
 
-	local indexOffset = self.indexBuffer:getIndexCount(mesh)
+	local meshletIndicesIndex = self.indexBuffer:getIndexCount(mesh)
+	local indicesIndex = self.indexBuffer:getIndexCount(mesh:getBLAS())
 	local staticVertexIndex = self.staticVertexBuffer:getIndexCount(mesh)
 	local skinnedVertexIndex = self.skinnedVertexBuffer:has(mesh)
 			and self.skinnedVertexBuffer:getIndexCount(mesh)
 		or 0
+	local blasIndex, blasIndicesIndex =
+		self:getModelMeshBLASIndexIndicesIndex(model, meshIndex)
 
 	self.meshesBuffer:set(
 		model,
@@ -502,9 +546,12 @@ function ModelPipeline:_updateMesh(model, mesh, meshIndex)
 		nodeIndex - 1,
 		nodeCount,
 		lod:getRootNodeCount(),
-		indexOffset - 1,
+		indicesIndex - 1,
+		meshletIndicesIndex - 1,
 		staticVertexIndex - 1,
-		skinnedVertexIndex - 1
+		skinnedVertexIndex - 1,
+		blasIndex - 1,
+		blasIndicesIndex - 1
 	)
 end
 
@@ -546,7 +593,6 @@ function ModelPipeline:_updateDirtyModels()
 	self.meshClustersBuffer:flush()
 	self.meshClusterGroupsBuffer:flush()
 	self.meshClusterNodesBuffer:flush()
-	self.clustersSkinnedBoundsBuffer:flush()
 end
 
 --- @private
@@ -556,7 +602,7 @@ function ModelPipeline:_updateModelBuffers()
 	for model in pairs(self.dirtyModelBuffers) do
 		self:_updateModelBuffer(model)
 
-		self.dirtyModels[model] = nil
+		self.dirtyModelBuffers[model] = nil
 	end
 
 	self.staticVertexBuffer:flush()
@@ -589,11 +635,18 @@ function ModelPipeline:_updateModelInstancesHandle(instances)
 			meshCount
 		)
 
+		local modelInstanceIndex =
+			self.modelInstancesBuffer:getIndexCount(instances)
+		local meshStartIndex =
+			self.meshesBuffer:getIndexCount(handle.model:get())
+
 		for j = 1, #handle.meshes do
 			self.meshInstancesBuffer:set(
 				handle,
 				j,
 				1,
+				modelInstanceIndex - 1,
+				(meshStartIndex - 1) + (j - 1),
 				math.max(handle.meshes[j] - 1, 0)
 			)
 		end
@@ -612,7 +665,6 @@ function ModelPipeline:compact()
 	self.modelsBuffer:flush()
 	self.meshesBuffer:flush()
 	self.meshClustersBuffer:flush()
-	self.clustersSkinnedBoundsBuffer:flush()
 
 	self.staticVertexBuffer:compact()
 	self.skinnedVertexBuffer:compact()

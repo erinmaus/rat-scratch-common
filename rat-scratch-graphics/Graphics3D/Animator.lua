@@ -84,7 +84,7 @@ end
 --- @field animationInstance RatScratch.Graphics.Graphics3D.AnimationInstance
 local AnimatorGroup = {}
 
---- @class RatScratch.Graphics.Graphics3D.Animator : RatScratch.Common.BaseObject
+--- @class RatScratch.Graphics.Graphics3D.Animator : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Graphics.Graphics3D.Animator>
 --- @overload fun(animatorProvider: RatScratch.Graphics.Graphics3D.AnimatorProvider, animator?: RatScratch.Graphics.Graphics3D.Animator): RatScratch.Graphics.Graphics3D.Animator
 --- @field private animatorProvider RatScratch.Graphics.Graphics3D.AnimatorProvider
 --- @field private skeleton RatScratch.Graphics.Graphics3D.Skeleton
@@ -95,7 +95,6 @@ local AnimatorGroup = {}
 --- @field private boneOverrides table<integer, love.Transform>
 --- @field private groupsByKey table<number | string, RatScratch.Graphics.Graphics3D.AnimatorGroup>
 --- @field private groups RatScratch.Graphics.Graphics3D.AnimatorGroup[]
---- @field private eventSource RatScratch.Common.EventSource
 local Animator = Object()
 
 Animator.DEFAULT_GROUP = 1
@@ -124,7 +123,6 @@ function Animator:new(animatorProvider)
 	self.boneOverrides = {}
 	self.groups = {}
 	self.groupsByKey = {}
-	self.eventSource = EventSource(self)
 end
 
 --- @param animator RatScratch.Graphics.Graphics3D.Animator
@@ -134,7 +132,7 @@ function Animator:copyFrom(animator)
 	end
 end
 
-Animator.listen, Animator.silence = EventSource.mixin("eventSource")
+EventSource.mixin(Animator)
 
 function Animator:getSkeleton()
 	return self.skeleton
@@ -265,7 +263,7 @@ function Animator:play(animationKey, groupKey, options)
 	end
 
 	table.insert(self.groups, group)
-	self.eventSource:process(AnimatorEvent.fromAnimatorGroupUpdated(group))
+	self:getEventSource():process(AnimatorEvent.fromAnimatorGroupUpdated(group))
 
 	return playback
 end
@@ -295,7 +293,7 @@ function Animator:stop(playback)
 			end
 		end
 
-		self.eventSource:process(
+		self:getEventSource():process(
 			AnimatorEvent.fromAnimatorGroupPlaybackCleared(group, playback)
 		)
 
@@ -309,13 +307,11 @@ function Animator:stop(playback)
 				end
 			end
 
-			self.eventSource:process(
-				AnimatorEvent.fromAnimatorGroupCleared(group)
-			)
+			self:getEventSource()
+				:process(AnimatorEvent.fromAnimatorGroupCleared(group))
 		else
-			self.eventSource:process(
-				AnimatorEvent.fromAnimatorGroupUpdated(group)
-			)
+			self:getEventSource()
+				:process(AnimatorEvent.fromAnimatorGroupUpdated(group))
 		end
 	end
 end
@@ -331,9 +327,10 @@ function Animator:setWeight(playback, weight)
 	end
 
 	playback.weight = weight
-	self.eventSource:process(
-		AnimatorEvent.fromAnimatorGroupPlaybackUpdated(group, playback)
-	)
+	self:getEventSource()
+		:process(
+			AnimatorEvent.fromAnimatorGroupPlaybackUpdated(group, playback)
+		)
 end
 
 --- @param playback RatScratch.Graphics.Graphics3D.AnimatorPlayback
@@ -343,7 +340,7 @@ function Animator:seek(playback, time)
 		playback.time = time
 		playback.dirty = true
 
-		self.eventSource:process(
+		self:getEventSource():process(
 			AnimatorEvent.fromAnimatorGroupPlaybackUpdated(
 				self.groupsByKey[playback.groupKey],
 				playback
@@ -486,7 +483,7 @@ function Animator:_updateTime(deltaTime)
 				playback.dirty = newTime ~= playback.time
 				playback.time = newTime
 
-				self.eventSource:process(
+				self:getEventSource():process(
 					AnimatorEvent.fromAnimatorGroupPlaybackUpdated(
 						self.groupsByKey[playback.groupKey],
 						playback

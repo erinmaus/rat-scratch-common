@@ -1,4 +1,5 @@
 #include "@Pipeline/Base/Light/ApplyLights.frag.glsl"
+#include "@Pipeline/Base/Light/Types.common.glsl"
 #include "@Pipeline/Common/Buffers/Fragment.common.glsl"
 #include "@Pipeline/Common/Camera.common.glsl"
 #include "@Pipeline/Common/Pack.common.glsl"
@@ -44,6 +45,7 @@ void pixelmain()
 
 	RatScratchPipelineLightResult result;
 	ratClearLightResult(result);
+	result.occlusion = fragmentOutput.occlusion;
 
 	ratApplyLights(fragmentOutput, result);
 	rat_Result = vec4(albedo.rgb * result.diffuse + result.specular + result.fluorescence + emissive, albedo.a);

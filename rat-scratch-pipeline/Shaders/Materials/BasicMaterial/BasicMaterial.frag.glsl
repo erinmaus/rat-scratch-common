@@ -1,13 +1,23 @@
+#include "@Pipeline/Common/Types/Materials.common.glsl"
+#include "@Pipeline/Common/Buffers/Materials.common.glsl"
 #include "@Pipeline/Common/Textures/Sample.common.glsl"
 
 void ratApplyFragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
 							  inout RatScratchPipelineFragmentOutput fragmentOutput)
 {
 	RatScratchBasicMaterialProperties materialProperties;
-	ratGetBasicMaterialProperties(fragmentInput.materialInstance, materialProperties);
+	ratGetBasicMaterialProperties(rat_MaterialInstances[fragmentInput.materialInstance].propertyIndexCount.x,
+								  materialProperties);
 
 	vec4 albedo = ratSampleTexture(materialProperties.albedoTexture, fragmentInput.textureCoordinate);
 	fragmentOutput.albedo = albedo * materialProperties.albedoFactor;
+
+	if (materialProperties.alphaMode == RAT_SCRATCH_PIPELINE_ALPHA_MODE_MASK &&
+		fragmentOutput.albedo.a <= materialProperties.alphaCutoff)
+	{
+		ratDiscard(fragmentOutput);
+		return;
+	}
 
 	float occlusion = ratSampleOcclusionTexture(materialProperties.occlusionTexture, fragmentInput.textureCoordinate);
 	fragmentOutput.occlusion = 1.0 + materialProperties.occlusionStrength * (occlusion - 1.0);
@@ -25,8 +35,8 @@ void ratApplyFragmentMaterial(in RatScratchPipelineFragmentInput fragmentInput,
 	vec2 metallicRoughness =
 		ratSampleLinearTexture(materialProperties.metallicRoughnessTexture, fragmentInput.textureCoordinate).gb;
 
-	fragmentOutput.metal = metallicRoughness.x * materialProperties.metallicFactor;
-	fragmentOutput.roughness = metallicRoughness.y * materialProperties.roughnessFactor;
+	fragmentOutput.roughness = metallicRoughness.x * materialProperties.roughnessFactor;
+	fragmentOutput.metal = metallicRoughness.y * materialProperties.metallicFactor;
 
 	vec3 emissive = ratSampleTexture(materialProperties.emissiveTexture, fragmentInput.textureCoordinate).rgb;
 	fragmentOutput.emissive = emissive * materialProperties.emissiveFactor;

@@ -1,63 +1,186 @@
 local Object = require("rat-scratch-common").Object
+local Table = require("rat-scratch-common").Table
+local Text = require("rat-scratch-common").Text
+local assert = require("rat-scratch-common").Debug.assert
 local EventSource = require("rat-scratch-common").EventSource
 local PipelineMaterialInstanceEvent =
 	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialInstanceEvent")
-local PipelineMaterialUniformsBuffer =
-	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialUniformsBuffer")
+local PropertySchemaEvent =
+	require("rat-scratch-pipeline.Buffer.PropertySchemaEvent")
+local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
 
---- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance : RatScratch.Common.BaseObject
---- @field private material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @class RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private materialPipeline RatScratch.Pipeline.MaterialPipeline
---- @field private parent? RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
---- @field private uniformsBuffer RatScratch.Pipeline.Graphics3D.PipelineMaterialUniformsBuffer
---- @field private eventSource RatScratch.Common.EventSource<RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
---- @overload fun(material: RatScratch.Pipeline.Graphics3D.PipelineMaterial, materialPipeline: RatScratch.Pipeline.MaterialPipeline): RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
+--- @field private material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @field private lightModelInstance RatScratch.Pipeline.LightModelInstance
+--- @field private propertyInstance RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance
+--- @field private alphaMode RatScratch.Graphics.Graphics3D.MaterialAlphaMode
+--- @overload fun(materialPipeline: RatScratch.Pipeline.MaterialPipeline, material: RatScratch.Pipeline.Graphics3D.PipelineMaterial, lightModelInstance: RatScratch.Pipeline.LightModelInstance, propertyInstance: RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance): RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
 local PipelineMaterialInstance = Object()
 
---- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+PipelineMaterialInstance.ALPHA_MODE_OPAQUE = 0
+PipelineMaterialInstance.ALPHA_MODE_BLEND = 1
+PipelineMaterialInstance.ALPHA_MODE_MASK = 2
+
+PipelineMaterialInstance.ALPHA_MODE = {
+	opaque = PipelineMaterialInstance.ALPHA_MODE_OPAQUE,
+	blend = PipelineMaterialInstance.ALPHA_MODE_BLEND,
+	mask = PipelineMaterialInstance.ALPHA_MODE_MASK,
+}
+
 --- @param materialPipeline RatScratch.Pipeline.MaterialPipeline
-function PipelineMaterialInstance:new(material, materialPipeline)
-	self.material = material
+--- @param material RatScratch.Pipeline.Graphics3D.PipelineMaterial
+--- @param lightModelInstance RatScratch.Pipeline.LightModelInstance
+--- @param propertyInstance RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance
+function PipelineMaterialInstance:new(
+	materialPipeline,
+	material,
+	lightModelInstance,
+	propertyInstance
+)
+	assert(
+		propertyInstance:getSchema():getName() == material:getName(),
+		"property instance schema '%s' does not match material '%s'",
+		propertyInstance:getSchema():getName(),
+		material:getName()
+	)
+
 	self.materialPipeline = materialPipeline
-	self.uniformsBuffer =
-		PipelineMaterialUniformsBuffer(material, materialPipeline)
+	self.material = material
+	self.propertyInstance = propertyInstance
+	self.alphaMode = "opaque"
 
-	if material:getParentName() then
-		self.parent = PipelineMaterialInstance(
-			materialPipeline:getMaterialByName(material:getParentName()),
-			materialPipeline
-		)
-	end
+	self.propertyInstance:listen(
+		PropertySchemaEvent.MODIFY,
+		self._onPropertyModify,
+		self
+	)
+	self.propertyInstance:listen(
+		PropertySchemaEvent.FREE,
+		self._onPropertyFree,
+		self
+	)
 
-	self.eventSource = EventSource()
+	self:setLightModelInstance(lightModelInstance)
 end
 
-PipelineMaterialInstance.listen, PipelineMaterialInstance.silence =
-	EventSource.mixin("eventSource")
+EventSource.mixin(PipelineMaterialInstance)
 
 function PipelineMaterialInstance:getMaterial()
 	return self.material
 end
 
-function PipelineMaterialInstance:getParent()
-	return self.parent
+--- @return RatScratch.Pipeline.LightModel
+function PipelineMaterialInstance:getLightModel()
+	return self.lightModelInstance:getLightModel()
 end
 
-function PipelineMaterialInstance:getUniformsBuffer()
-	return self.uniformsBuffer
+--- @return RatScratch.Pipeline.LightModelInstance
+function PipelineMaterialInstance:getLightModelInstance()
+	return self.lightModelInstance
+end
+
+--- @param lightModelInstance RatScratch.Pipeline.LightModelInstance
+function PipelineMaterialInstance:setLightModelInstance(lightModelInstance)
+	assert(
+		self:_setsMatch(lightModelInstance),
+		"material '%s' declared property set does not match light model instance's property set for light model '%s'",
+		self.material:getName(),
+		lightModelInstance:getLightModel():getName()
+	)
+
+	self.lightModelInstance = lightModelInstance
+
+	self:getEventSource():process(PipelineMaterialInstanceEvent.fromModify())
+end
+
+do
+	--- @private
+	--- @param lightModelInstance RatScratch.Pipeline.LightModelInstance
+	--- @return boolean
+	function PipelineMaterialInstance:_setsMatch(lightModelInstance)
+		local lightModel = lightModelInstance:getLightModel()
+		local visited = {}
+		local currentMaterial = self.material
+
+		while currentMaterial and not visited[currentMaterial] do
+			visited[currentMaterial] = true
+
+			for index = 1, currentMaterial:getPropertyCount() do
+				if
+					not lightModel:hasProperty(
+						currentMaterial:getProperty(index)
+					)
+				then
+					return false
+				end
+			end
+
+			currentMaterial =
+				self.materialPipeline:getParentMaterial(currentMaterial)
+		end
+
+		return true
+	end
+end
+
+--- @return RatScratch.Pipeline.Buffer.PropertyBufferSchemaInstance
+function PipelineMaterialInstance:getPropertyInstance()
+	return self.propertyInstance
+end
+
+--- @private
+--- @param uniformKey string | integer
+--- @return string
+function PipelineMaterialInstance:_getUniformName(uniformKey)
+	local uniform = self.material:getUniform(uniformKey)
+
+	local name = uniform ~= nil and uniform:getName() or uniformKey
+	assert(
+		type(name) == "string"
+			and self.propertyInstance:getSchema():getFormat():hasAttribute(name),
+		"material '%s' has no uniform matching key %s",
+		self.material:getName(),
+		tostring(uniformKey)
+	)
+
+	return name
+end
+
+--- @private
+--- @param event RatScratch.Pipeline.Buffer.PropertySchemaEvent
+function PipelineMaterialInstance:_onPropertyModify(event)
+	local uniform = self.material:getUniform(event:getName())
+	if uniform ~= nil then
+		self:getEventSource()
+			:process(PipelineMaterialInstanceEvent.fromSet(uniform))
+	end
+end
+
+--- @private
+--- @param event RatScratch.Pipeline.Buffer.PropertySchemaEvent
+function PipelineMaterialInstance:_onPropertyFree(event)
+	self.propertyInstance:silence(
+		PropertySchemaEvent.MODIFY,
+		self._onPropertyModify,
+		self
+	)
+	self.propertyInstance:silence(
+		PropertySchemaEvent.FREE,
+		self._onPropertyFree,
+		self
+	)
 end
 
 --- @param uniformKey string | integer
+--- @return boolean
 function PipelineMaterialInstance:hasUniformValue(uniformKey)
-	if self.material:hasUniform(uniformKey) then
-		return true
-	end
+	local uniform = self.material:getUniform(uniformKey)
 
-	if not self.parent then
-		return false
-	end
+	local name = uniform ~= nil and uniform:getName() or uniformKey
+	local format = self.propertyInstance:getSchema():getFormat()
 
-	return self.parent:hasUniformValue(uniformKey)
+	return format:hasAttribute(name)
 end
 
 --- @generic T
@@ -65,64 +188,66 @@ end
 --- @param value? number[]
 --- @return T ...
 function PipelineMaterialInstance:getUniformValue(uniformKey, value)
-	if self.parent:hasUniformValue(uniformKey) then
-		return self.parent:getUniformValue(uniformKey, value)
+	local name = self:_getUniformName(uniformKey)
+
+	if value == nil then
+		return self.propertyInstance:getUniform(name)
 	end
 
-	return self.uniformsBuffer:getUniformValue(uniformKey, value)
+	local result = self.propertyInstance:getUniform(name, value)
+	return Table.unpack(result, 1, #result)
 end
 
 --- @param uniformKey string | integer
 function PipelineMaterialInstance:unsetUniformValue(uniformKey)
-	if self.parent:hasUniformValue(uniformKey) then
-		self.parent:unsetUniformValue(uniformKey)
-		return
-	end
-
-	if not self.material:hasUniform(uniformKey) then
-		return
-	end
-
 	local uniform = self.material:getUniform(uniformKey)
+	if uniform == nil then
+		return
+	end
+
+	if uniform:getFormat() == "texture" then
+		self.propertyInstance:setUniformByArguments(
+			self:_getUniformName(uniformKey),
+			TexturePipeline.MISSING_TEXTURE_INDEX
+		)
+		return
+	end
+
 	self:setUniformByValue(uniformKey, uniform:getDefaultValue())
 end
 
 --- @param uniformKey string | integer
 --- @param value number[] | love.ImageData
 function PipelineMaterialInstance:setUniformByValue(uniformKey, value)
-	if
-		self.uniformsBuffer:setUniformByValue(uniformKey, value)
-		or (
-			self.parent
-			and self.parent:hasUniformValue(uniformKey)
-			and self.parent:setUniformByValue(uniformKey, value)
-		)
-	then
-		self.eventSource:process(
-			PipelineMaterialInstanceEvent.fromSet(
-				self.material:getUniform(uniformKey)
-			)
-		)
-	end
+	local name = self:_getUniformName(uniformKey)
+
+	self.propertyInstance:setUniformByValue(name, value)
 end
 
 --- @param uniformKey string | integer
---- @param ... number[] | love.ImageData
+--- @param ... number | love.ImageData
 function PipelineMaterialInstance:setUniformByArguments(uniformKey, ...)
-	if
-		self.uniformsBuffer:setUniformByArguments(uniformKey, ...)
-		or (
-			self.parent
-			and self.parent:hasUniformValue(uniformKey)
-			and self.parent:setUniformByArguments(uniformKey, ...)
-		)
-	then
-		self.eventSource:process(
-			PipelineMaterialInstanceEvent.fromSet(
-				self.material:getUniform(uniformKey)
-			)
+	local name = self:_getUniformName(uniformKey)
+	self.propertyInstance:setUniformByArguments(name, ...)
+end
+
+--- @param value RatScratch.Graphics.Graphics3D.MaterialAlphaMode
+function PipelineMaterialInstance:setAlphaMode(value)
+	if value == "mask" then
+		assert(
+			self.materialPipeline:getResolvedMaskMaterial(self.material),
+			"%s has no mask shader source (own or inherited)",
+			self.material:getName()
 		)
 	end
+
+	self.alphaMode = value
+
+	self:getEventSource():process(PipelineMaterialInstanceEvent.fromModify())
+end
+
+function PipelineMaterialInstance:getAlphaMode()
+	return self.alphaMode
 end
 
 return PipelineMaterialInstance

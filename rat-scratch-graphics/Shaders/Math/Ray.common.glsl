@@ -50,3 +50,18 @@ bool intersectRayTriangle(vec3 origin, vec3 direction, vec3 a, vec3 b, vec3 c, o
 	vec3 barycentricCoordinates;
 	return intersectRayTriangle(origin, direction, a, b, c, t, side);
 }
+
+bool intersectRayAABB(vec3 minBounds, vec3 maxBounds, vec3 origin, vec3 direction, out float t)
+{
+	vec3 difference1 = (minBounds - origin) / direction;
+	vec3 difference2 = (maxBounds - origin) / direction;
+
+	vec3 t1 = min(difference1, difference2);
+	vec3 t2 = max(difference1, difference2);
+
+	float tMin = max(t1.x, max(t1.y, t1.z));
+	float tMax = min(t2.x, min(t2.y, t2.z));
+
+	t = tMin;
+	return tMax >= max(tMin, 0.0);
+}

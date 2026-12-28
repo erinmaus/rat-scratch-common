@@ -2,18 +2,24 @@
 
 --- @class RatScratch.Pipeline.PipelineDefinition
 --- @field public pipeline RatScratch.Pipeline.PipelineDefinitionConfig
+--- @field public mesh RatScratch.Pipeline.PipelineDefinitionMeshConfig
+--- @field public shader? RatScratch.Pipeline.PipelineMeshShaderDefinition
+--- @field public material? RatScratch.Pipeline.LightModelPropertiesDefinition
 local PipelineDefinition = {}
 
 --- @class RatScratch.Pipeline.PipelineDefinitionConfig
 --- @field public version string
---- @field public meshletFormat RatScratch.Pipeline.PipelineDefinitionMeshleftFormat
---- @field public vertexBuffers RatScratch.Pipeline.PipelineDefinitionVertexBuffer[]
---- @field public indexBuffer RatScratch.Pipeline.PipelineDefinitionIndexBuffer
 local PipelineDefinitionConfig = {}
 
---- @class RatScratch.Pipeline.PipelineDefinitionMeshleftFormat
+--- @class RatScratch.Pipeline.PipelineDefinitionMeshConfig
+--- @field public meshletFormat RatScratch.Pipeline.PipelineDefinitionMeshletFormat
+--- @field public vertexBuffers RatScratch.Pipeline.PipelineDefinitionVertexBuffer[]
+--- @field public indexBuffer RatScratch.Pipeline.PipelineDefinitionIndexBuffer
+local PipelineDefinitionMeshConfig = {}
+
+--- @class RatScratch.Pipeline.PipelineDefinitionMeshletFormat
 --- @field public triangleCount integer
-local PipelineDefinitionMeshleftFormat = {}
+local PipelineDefinitionMeshletFormat = {}
 
 --- @alias RatScratch.Pipeline.PipelineDefinitionVertexBufferRole
 --- | "static"
@@ -45,6 +51,30 @@ local PipelineDefinitionVertexBufferAttributeTransform = {}
 --- @field public format RatScratch.Graphics.Graphics3D.BufferAttributeFormat
 local PipelineDefinitionIndexBuffer = {}
 
+--- @class RatScratch.Pipeline.MeshShaderFieldDefinition
+--- @field public format RatScratch.Graphics.Graphics3D.BufferAttributeFormat
+--- @field public name string
+--- @field public gradient? "auto" | "always"
+local MeshShaderFieldDefinition = {}
+
+--- @class RatScratch.Pipeline.MeshShaderOutputFieldsDefinition
+--- @field public output string
+--- @field public format RatScratch.Pipeline.MeshShaderFieldDefinition[]
+local MeshShaderOutputFieldsDefinition = {}
+
+--- @class RatScratch.Pipeline.MeshShaderFunctionDefinition
+--- @field public role string
+--- @field public output string
+--- @field public source string
+--- @field public attributes string[]
+local MeshShaderFunctionDefinition = {}
+
+--- @class RatScratch.Pipeline.PipelineMeshShaderDefinition
+--- @field public outputs string[]
+--- @field public fields RatScratch.Pipeline.MeshShaderOutputFieldsDefinition[]
+--- @field public functions RatScratch.Pipeline.MeshShaderFunctionDefinition[]
+local PipelineMeshShaderDefinition = {}
+
 --- @class RatScratch.Pipeline.PipelineRuntimeDefinition
 --- @field public runtime RatScratch.Pipeline.PipelineRuntimeConfig
 local PipelineRuntime = {}
@@ -70,3 +100,55 @@ local PipelineRuntimeConfigProperty = {}
 local PipelineRuntimeConfigSetting = {}
 
 --- @alias RatScratch.Pipeline.PipelineRuntimeConfigSettingPreset table<string, table<string, table<string, (number | integer | boolean)[]>>>
+
+--- @class RatScratch.Pipeline.LightModelDefinition
+--- @field public model RatScratch.Pipeline.LightModelDefinitionModel
+local LightModelDefinition = {}
+
+--- @class RatScratch.Pipeline.LightModelDefinitionModel
+--- @field public name string
+--- @field public properties string[]
+--- @field public shader RatScratch.Pipeline.LightModelDefinitionShader
+local LightModelDefinitionModel = {}
+
+--- @class RatScratch.Pipeline.LightModelDefinitionShader
+--- @field public raster string
+--- @field public ray? string
+local LightModelDefinitionShader = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinition
+--- @field public properties RatScratch.Pipeline.LightModelPropertiesDefinitionProperty[]
+--- @field public gbuffer? RatScratch.Pipeline.LightModelPropertiesDefinitionGBuffer
+--- @field public lightOutputFormat RatScratch.Graphics.PixelFormat.Format
+local LightModelPropertiesDefinition = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionProperty
+--- @field public property string
+--- @field public format? string
+--- @field public unpackedFormat? string
+--- @field public packedFormat? string
+--- @field public transform? RatScratch.Pipeline.LightModelPropertiesDefinitionTransform
+--- @field public value number | number[]
+local LightModelPropertiesDefinitionProperty = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionTransform
+--- @field public to string
+--- @field public from string
+local LightModelPropertiesDefinitionTransform = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionGBuffer
+--- @field public depth? RatScratch.Pipeline.LightModelPropertiesDefinitionGBufferDepth
+--- @field public color RatScratch.Pipeline.LightModelPropertiesDefinitionAttachment[]
+local LightModelPropertiesDefinitionGBuffer = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionGBufferDepth
+--- @field public format love.PixelFormat
+local LightModelPropertiesDefinitionGBufferDepth = {}
+
+--- @class RatScratch.Pipeline.LightModelPropertiesDefinitionAttachment
+--- @field public name string
+--- @field public format RatScratch.Graphics.PixelFormat.Format
+--- @field public channels RatScratch.Pipeline.LightModelPropertiesDefinitionChannel[]
+local LightModelPropertiesDefinitionAttachment = {}
+
+--- @alias RatScratch.Pipeline.LightModelPropertiesDefinitionChannel [string, integer?, integer?]

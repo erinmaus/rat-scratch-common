@@ -1,0 +1,1 @@
+<% if property.packedScalarType == "float" then -%>floatBitsToUint(ratTemplateGetComponent(<%- packedName -%>, <%- component -%>u, <%- row -%>u))<% elseif property.packedScalarType == "int32" then -%>uint(ratTemplateGetComponent(<%- packedName -%>, <%- component -%>u, <%- row -%>u))<% else -%>ratTemplateGetComponent(<%- packedName -%>, <%- component -%>u, <%- row -%>u)<% end %>

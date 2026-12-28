@@ -3,16 +3,12 @@ local Object = require("rat-scratch-common").Object
 local Table = require("rat-scratch-common").Table
 local PipelineBuffer = require("rat-scratch-pipeline.Buffer.PipelineBuffer")
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
-local ModelInstancesHandle =
-	require("rat-scratch-pipeline.ModelInstancesHandle")
 local Pipeline = require("rat-scratch-pipeline.impl.Pipeline")
-local PipelineMultiBuffer =
-	require("rat-scratch-pipeline.Buffer.PipelineMultiBuffer")
 local Transform = require("rat-scratch-math").Transform
 
 --- @class RatScratch.Pipeline.ObjectPipeline : RatScratch.Pipeline.impl.Pipeline
---- @field private modelsInstance RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.Graphics3D.PipelineMesh>
---- @overload fun(pipelineRuntime: RatScratch.Pipeline.PipelineRuntime): RatScratch.Pipeline.ObjectPipeline
+--- @field private objectInstancesBuffer RatScratch.Pipeline.Buffer.PipelineBuffer<RatScratch.Pipeline.ObjectHandle>
+--- @overload fun(pipelines: RatScratch.Pipeline.Pipelines): RatScratch.Pipeline.ObjectPipeline
 local ObjectPipeline = Object(Pipeline)
 
 ObjectPipeline.OBJECT_INSTANCE_FORMAT = {
@@ -23,9 +19,9 @@ ObjectPipeline.OBJECT_INSTANCE_FORMAT = {
 
 ObjectPipeline.DEFAULT_OBJECT_INSTANCE_COUNT = 1024
 
---- @param pipelineRuntime RatScratch.Pipeline.PipelineRuntime
-function ObjectPipeline:new(pipelineRuntime)
-	Pipeline.new(self, pipelineRuntime)
+--- @param pipelines RatScratch.Pipeline.Pipelines
+function ObjectPipeline:new(pipelines)
+	Pipeline.new(self, pipelines)
 
 	self.objectInstancesBuffer = PipelineBuffer(
 		ObjectPipeline.OBJECT_INSTANCE_FORMAT,

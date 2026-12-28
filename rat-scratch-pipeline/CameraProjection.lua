@@ -4,22 +4,20 @@ local EventSource = require("rat-scratch-common.EventSource")
 
 --- @alias RatScratch.Pipeline.CameraProjectionType "orthographic" | "perspective"
 
---- @class RatScratch.Pipeline.CameraProjection : RatScratch.Common.BaseObject
---- @field private eventSource RatScratch.Common.EventSource<RatScratch.Pipeline.CameraProjection>
+--- @class RatScratch.Pipeline.CameraProjection : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.CameraProjection>
 --- @overload fun(): RatScratch.Pipeline.CameraProjection
 local CameraProjection = Object()
 
 function CameraProjection:new()
-	self.eventSource = EventSource(self)
+	-- Nothing.
 end
 
 --- @protected
 function CameraProjection:dirty()
-	self.eventSource:process(CameraEvent.fromUpdate())
+	self:getEventSource():process(CameraEvent.fromUpdate())
 end
 
-CameraProjection.listen, CameraProjection.silence =
-	EventSource.mixin("eventSource")
+EventSource.mixin(CameraProjection)
 
 --- @param transform? love.Transform
 --- @return love.Transform

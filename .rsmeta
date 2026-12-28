@@ -18,6 +18,13 @@ version = *
 source = rat-scratch-math
 url = rat-scratch-math.rsmeta
 
+[etlua]
+version = 1.3.0
+source = etlua.lua
+url = https://github.com/leafo/etlua/archive/refs/tags/v1.3.0.zip
+hash = sha512:cb58244050854fef32fa5cff80bebeb90c764ee5ba61da58e3a00c8edd7c84beb1177ee8bd02b1ba24b43d8b60b0a8b9cca32dc44522472dfe103553fb87281f
+root = ^etlua%-v?1%.3%.0$
+
 [json]
 version = 0.1.2
 source = json.lua

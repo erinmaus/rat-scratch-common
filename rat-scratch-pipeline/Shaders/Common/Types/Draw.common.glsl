@@ -9,10 +9,13 @@ struct RatScratchPipelineModelInstance
 {
 	uint objectInstanceIndex;
 	uint modelIndex;
+	uvec2 meshInstanceIndexCount;
 };
 
 struct RatScratchPipelineMeshInstance
 {
+	uint modelInstanceIndex;
+	uint meshIndex;
 	uint materialInstanceIndex;
 };
 
@@ -29,13 +32,19 @@ struct RatScratchPipelineMesh
 	uvec2 clusterNodeIndexCount;
 	uint clusterRootNodeCount;
 	uint indexOffset;
+	uint meshletIndexOffset;
 	uint staticBaseVertexOffset;
 	uint skinnedBaseVertexOffset;
+	uint blasIndex;
+	uint blasIndicesIndex;
 };
 
 struct RatScratchPipelineMeshCluster
 {
 	vec4 boundsPositionRadius;
+	vec3 minBounds;
+	vec3 maxBounds;
+	vec3 center;
 	float error;
 	int refinedIndex;
 	uvec2 indexOffsetCount;
@@ -92,6 +101,23 @@ struct RatScratchPipelineCamera
 	uint projectionType;
 };
 
+struct RatScratchPipelineScene
+{
+	uint tlasIndex;
+	uint tlasObjectIndicesIndex;
+	uint tlasInstanceIndexOffset;
+};
+
+struct RatScratchPipelineBLASInstance
+{
+	uint tag;
+	uint rootNodeOffset;
+	uint indexOffset;
+	mat4 transform;
+};
+
+const uint RAT_SCRATCH_PIPELINE_BLAS_STATIC_MESH = 0;
+
 struct RatScratchPipelineDraw
 {
 	uint objectInstanceIndex;
@@ -107,4 +133,5 @@ struct RatScratchPipelineDraw
 	uvec2 boneOffsetCount;
 	uint indexOffset;
 	uint cameraIndex;
+	uint drawIndex;
 };

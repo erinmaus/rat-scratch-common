@@ -22,6 +22,7 @@ local PipelineBufferData = jit.status()
 --- @field private buffers love.graphics.GraphicsBuffer[]
 --- @field private context RatScratch.Pipeline.Buffer.PipelineBufferContext
 --- @field private dirtyContext RatScratch.Pipeline.Buffer.PipelineBufferDirtyContext
+--- @field private isBufferDirty boolean
 local PipelineMultiBuffer = Object()
 
 --- @param formats RatScratch.Graphics.Graphics3D.MeshFormatAttribute[][]
@@ -54,6 +55,7 @@ function PipelineMultiBuffer:new(formats, flags, count)
 		)
 	end
 
+	self.isBufferDirty = false
 	self.dirtyContext = PipelineBufferDirtyContext()
 end
 
@@ -70,11 +72,31 @@ function PipelineMultiBuffer:getFormat(index)
 end
 
 function PipelineMultiBuffer:getBuffer(index)
+	self:_ensureBuffers()
 	return self.buffers[index]
 end
 
+--- @private
+function PipelineMultiBuffer:_ensureBuffers()
+	if not self.isBufferDirty and #self.buffers == self.bufferCount then
+		return
+	end
+
+	for i = 1, self.bufferCount do
+		self.buffers[i] =
+			self:_newBuffer(self.formats[i], self.context:getReservedCount())
+	end
+	self.isBufferDirty = false
+
+	local count = self:getCount()
+	if count > 0 then
+		local index, spanCount = self:getIndexCount()
+		self.dirtyContext:dirty(index, spanCount)
+	end
+end
+
 function PipelineMultiBuffer:getIsDirty()
-	return self.dirtyContext:getIsDirty()
+	return self.isBufferDirty or self.dirtyContext:getIsDirty()
 end
 
 function PipelineMultiBuffer:getCount()
@@ -122,21 +144,14 @@ function PipelineMultiBuffer:_resize(event)
 	local newCount = event:getNewCount()
 
 	for i = 1, self.bufferCount do
-		local c = newCount
-		local format = self.formats[i]
-		if format:getIsPacked() then
-			c = c * format:getComponentCount()
-		end
-
-		self.data[i]:resize(c)
-		self.buffers[i] = self:_newBuffer(self.formats[i], c)
+		self.data[i]:resize(newCount)
 	end
 
-	self.dirtyContext:dirty(1, self:getCount())
+	self.isBufferDirty = true
 end
 
 function PipelineMultiBuffer:compact()
-	self.context:compact()
+	return self.context:compact()
 end
 
 --- @private
@@ -192,19 +207,20 @@ end
 --- @param instance T
 --- @param newCount integer
 function PipelineMultiBuffer:resize(instance, newCount)
-	local _, oldCount = self.context:getIndexCount(instance)
+	local oldIndex, oldCount = self.context:getIndexCount(instance)
 	local index, count = self.context:resize(instance, newCount)
 
-	local i = index + oldCount
-	local c = index + count - 1
-
-	if c > 0 then
+	if index ~= oldIndex then
 		for j = 1, self.bufferCount do
-			self.data[j]:initialize(i, c)
+			self.data[j]:initialize(index, count)
 		end
-	end
 
-	if newCount > oldCount then
+		self.dirtyContext:dirty(index, count)
+	elseif newCount > oldCount then
+		for j = 1, self.bufferCount do
+			self.data[j]:initialize(index + oldCount, count - oldCount)
+		end
+
 		self.dirtyContext:dirty(index + oldCount, count - oldCount)
 	end
 end
@@ -236,7 +252,7 @@ function PipelineMultiBuffer:set(buffer, instance, index, count, ...)
 	local i = self:getIndexCount(instance)
 
 	local k = i + index - 1
-	self.data[k]:set(k, count, ...)
+	self.data[buffer]:set(k, count, ...)
 	self.dirtyContext:dirty(k, count)
 end
 
@@ -315,6 +331,8 @@ function PipelineMultiBuffer:clear(buffer, instance, index, count)
 end
 
 function PipelineMultiBuffer:flush()
+	self:_ensureBuffers()
+
 	local count = self.dirtyContext:getDirtyRangeCount()
 	for j = 1, count do
 		local i, c = self.dirtyContext:getDirtyRangeIndexCount(j)

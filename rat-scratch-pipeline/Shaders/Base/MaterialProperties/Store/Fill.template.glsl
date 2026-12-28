@@ -1,0 +1,1 @@
+<% if scalarType == "float" then -%>0.0<% elseif scalarType == "int" then -%>0<% else -%>0u<% end %>

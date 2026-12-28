@@ -4,15 +4,11 @@
 #include "@Pipeline/Common/Buffers/Fragment.common.glsl"
 #include "@Pipeline/Common/Buffers/Materials.common.glsl"
 #include "@Pipeline/Common/Types/Draw.common.glsl"
+#include "@Pipeline/Common/Camera.common.glsl"
 
-#include "@Generated/Pipeline/Material/Properties.common.glsl"
+#include "@Generated/PropertySchemas/Material.common.glsl"
 #include "@Generated/Pipeline/Material/Vertex.vert.glsl"
 #include "@Generated/Pipeline/Vertex/Vertex.vert.glsl"
-
-restrict readonly buffer rat_IndicesBuffer
-{
-	uint rat_Indices[];
-};
 
 restrict readonly buffer rat_DrawsBuffer
 {
@@ -25,6 +21,9 @@ restrict readonly buffer rat_ObjectInstanceBoneTransformsBuffer
 };
 
 const uint RAT_SCRATCH_MAX_BONES_PER_VERTEX = 4;
+
+flat out uint rat_DrawIndex;
+flat out uint rat_TriangleIndex;
 
 void ratVertexSkinnedDraw(in RatScratchPipelineDraw draw, inout RatScratchPipelineFragmentInput fragment,
 						  uint indexOffset)
@@ -65,9 +64,7 @@ void ratVertexSkinnedDraw(in RatScratchPipelineDraw draw, inout RatScratchPipeli
 	fragment.worldPosition = transformedPosition.xyz;
 	fragment.viewPosition = viewPosition.xyz;
 	fragment.position = camera.projectionTransform * viewPosition;
-	fragment.screenPosition = fragment.position.xyz / vec3(fragment.position.w);
-	fragment.screenPosition += vec3(1.0);
-	fragment.screenPosition *= vec3(0.5);
+	fragment.screenPosition = ratClipSpaceToScreenSpace(fragment.position.xyz, fragment.position.w);
 	fragment.localNormal = normalize(mat3(localTransform) * vertex.normal);
 	fragment.normal = transformedNormal;
 	fragment.tangent = transformedTangent;
@@ -104,9 +101,7 @@ void ratVertexStaticDraw(in RatScratchPipelineDraw draw, inout RatScratchPipelin
 	fragment.normal = normalize(normalTransform * vertex.normal);
 	fragment.tangent = normalize(normalTransform * vertex.tangent.xyz);
 	fragment.bitangent = normalize(vec3(vertex.tangent.w) * cross(fragment.normal, fragment.tangent));
-	fragment.screenPosition = fragment.position.xyz / fragment.position.w;
-	fragment.screenPosition += vec3(1.0);
-	fragment.screenPosition *= vec3(0.5);
+	fragment.screenPosition = ratClipSpaceToScreenSpace(fragment.position.xyz, fragment.position.w);
 	fragment.textureCoordinate = vertex.textureCoordinate;
 	fragment.color = vertex.color;
 	fragment.materialInstance = rat_MeshInstances[draw.meshInstanceIndex].materialInstanceIndex;
@@ -133,9 +128,12 @@ void vertexmain()
 	RatScratchPipelineFragmentInput fragmentInput;
 	ratClearFragmentInput(fragmentInput);
 
-	ratVertexDraw(rat_Draws[gl_InstanceID], fragmentInput, gl_VertexID);
+	RatScratchPipelineDraw draw = rat_Draws[gl_InstanceID];
+	ratVertexDraw(draw, fragmentInput, gl_VertexID);
 	ratSetVertexOutputs(fragmentInput);
 
 	gl_Position = fragmentInput.position;
 	gl_Layer = int(fragmentInput.cameraIndex);
+	rat_DrawIndex = draw.drawIndex;
+	rat_TriangleIndex = uint(gl_VertexID / 3);
 }

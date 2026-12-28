@@ -4,7 +4,7 @@ local PipelineBufferContextEvent =
 	require("rat-scratch-pipeline.Buffer.PipelineBufferContextEvent")
 
 --- @generic T
---- @class RatScratch.Pipeline.Buffer.PipelinePointer<T> : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.Buffer.PipelinePointer<T> : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.Buffer.PipelinePointer<T>>
 --- @field private context RatScratch.Pipeline.Buffer.PipelineBufferContext
 --- @field private instance T
 --- @overload fun<T>(context?: RatScratch.Pipeline.Buffer.PipelineBufferContext, instance?: T): RatScratch.Pipeline.Buffer.PipelinePointer
@@ -15,11 +15,9 @@ PipelinePointer.NULL = PipelinePointer()
 function PipelinePointer:new(context, instance)
 	self.context = context
 	self.instance = instance
-	self.eventSource = EventSource()
 end
 
-PipelinePointer.listen, PipelinePointer.silence =
-	EventSource.mixin("eventSource")
+EventSource.mixin(PipelinePointer)
 
 --- @generic T
 --- @param self RatScratch.Pipeline.Buffer.PipelinePointer<T>
@@ -46,7 +44,7 @@ function PipelinePointer:getOffsetCount()
 end
 
 function PipelinePointer:move()
-	self.eventSource:process(
+	self:getEventSource():process(
 		PipelineBufferContextEvent.fromMove(
 			self.instance,
 			self.context:getIndexCount(self.instance)

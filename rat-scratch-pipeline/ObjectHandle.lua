@@ -8,8 +8,14 @@ local Skeleton = require("rat-scratch-graphics").Graphics3D.Skeleton
 local Resource = require("rat-scratch-resource").Resource
 local ResourceEvent = require("rat-scratch-resource").ResourceEvent
 local MaterialPipeline = require("rat-scratch-pipeline.MaterialPipeline")
+local Vector3 = require("rat-scratch-math").Vector3
+local AABB = require("rat-scratch-math.Geometry3D.AABB")
+local BufferFormat = require("rat-scratch-graphics.Graphics3D.BufferFormat")
 local ObjectHandleAnimatorProvider =
 	require("rat-scratch-pipeline.ObjectHandleAnimatorProvider")
+local PipelineLOD = require("rat-scratch-pipeline.Graphics3D.PipelineLOD")
+local PipelineMaterialInstance =
+	require("rat-scratch-pipeline.Graphics3D.PipelineMaterialInstance")
 local PipelineModel = require("rat-scratch-pipeline.Graphics3D.PipelineModel")
 local PipelineModelMeshPointer =
 	require("rat-scratch-pipeline.Resources.PipelineModelMeshPointer")
@@ -17,13 +23,19 @@ local PipelinePointer = require("rat-scratch-pipeline.Buffer.PipelinePointer")
 local PipelineScene = require("rat-scratch-pipeline.Graphics3D.PipelineScene")
 local PipelineScenePointer =
 	require("rat-scratch-pipeline.Resources.PipelineScenePointer")
+local TexturePipeline = require("rat-scratch-pipeline.TexturePipeline")
+local Transform = require("rat-scratch-math.Transform")
 
 --- @alias RatScratch.Pipeline.ObjectHandle.Pointer
 --- | "object"
 --- | "models"
 --- | "bones"
 
---- @class RatScratch.Pipeline.ObjectHandle : RatScratch.Common.BaseObject
+--- @alias RatScratch.Pipeline.ObjectHandle.TransformType
+--- | "static"
+--- | "dynamic"
+
+--- @class RatScratch.Pipeline.ObjectHandle : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.ObjectHandle>
 --- @field private id integer
 --- @field private world RatScratch.Pipeline.World
 --- @field private scene RatScratch.Pipeline.Scene
@@ -36,19 +48,22 @@ local PipelineScenePointer =
 --- @field private animationCollections table<RatScratch.Resource.Resource<RatScratch.Graphics.Graphics3D.Animation[]>, true>
 --- @field private models RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineModel>[]
 --- @field private resourcesByInstance table<RatScratch.Resource.Resource, true>
---- @field private eventSource RatScratch.Common.EventSource<RatScratch.Pipeline.ObjectHandle>
 --- @field private defaultMaterials table<RatScratch.Pipeline.Resource.PipelineModelMeshPointer, RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private overrideMaterials table<RatScratch.Pipeline.Resource.PipelineModelMeshPointer, RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance>
 --- @field private resourceToUniforms table<RatScratch.Resource.Resource, table<RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform, table<RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineMesh, true>>>>
 --- @field private meshUniformToResource table<RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineMesh>, table<RatScratch.Pipeline.Graphics3D.PipelineMaterialUniform, RatScratch.Resource.Resource>>
 --- @field private pointers table<RatScratch.Pipeline.ObjectHandle.Pointer, RatScratch.Pipeline.Buffer.PipelinePointer>
---- @overload fun(id: integer, world: RatScratch.Pipeline.World): RatScratch.Pipeline.ObjectHandle
+--- @overload fun(id: integer, world: RatScratch.Pipeline.World, transformType: RatScratch.Pipeline.ObjectHandle.TransformType): RatScratch.Pipeline.ObjectHandle
 local ObjectHandle = Object()
 
-function ObjectHandle:new(id, world)
+--- @param id integer
+--- @param world RatScratch.Pipeline.World
+--- @param transformType RatScratch.Pipeline.ObjectHandle.TransformType
+function ObjectHandle:new(id, world, transformType)
 	self.id = id
 	self.world = world
 	self.transform = love.math.newTransform()
+	self.transformType = transformType
 
 	self.animatorProvider = ObjectHandleAnimatorProvider(self)
 	self.models = {}
@@ -56,13 +71,19 @@ function ObjectHandle:new(id, world)
 	self.animationToResource = {}
 	self.animationCollections = {}
 	self.resourcesByInstance = {}
-	self.eventSource = EventSource(self)
 
 	self.defaultMaterials = {}
 	self.overrideMaterials = {}
 	self.resourceToUniforms = {}
 	self.meshUniformToResource = {}
 	self.uniformsDirty = false
+
+	self.minBounds = Vector3()
+	self.maxBounds = Vector3()
+	self.transformedMinBounds = Vector3()
+	self.transformedMaxBounds = Vector3()
+	self.transformedBoundsDirty = true
+	self.boundsDirty = true
 
 	self.pointers = {}
 end
@@ -93,6 +114,8 @@ end
 
 --- @param scene RatScratch.Pipeline.Scene
 function ObjectHandle:move(scene)
+	local previousScene = self.scene
+
 	if self.scene then
 		self.scene:removeObject(self)
 	end
@@ -101,6 +124,9 @@ function ObjectHandle:move(scene)
 	if scene then
 		scene:addObject(self)
 	end
+
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromSceneUpdated(scene, previousScene))
 end
 
 function ObjectHandle:getWorld()
@@ -122,7 +148,116 @@ end
 --- @param transform love.Transform
 function ObjectHandle:setTransform(transform)
 	self.transform:setMatrix(transform:getMatrix())
-	self.eventSource:process(ObjectHandleEvent.fromTransformed(self.transform))
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromTransformed(self.transform))
+
+	self.transformedBoundsDirty = true
+end
+
+function ObjectHandle:getIsStatic()
+	return self.transformType == "static"
+end
+
+function ObjectHandle:getIsDynamic()
+	return self.transformType == "dynamics"
+end
+
+do
+	local _nodeMin, _nodeMax = Vector3(), Vector3()
+	local _modelMin, _modelMax = Vector3(), Vector3()
+	local _transformedModelMin, _transformedModelMax = Vector3(), Vector3()
+
+	--- @private
+	function ObjectHandle:_updateStaticBounds()
+		self.minBounds:from(math.huge)
+		self.maxBounds:from(-math.huge)
+
+		local nodeFormatInstance = BufferFormat.get(PipelineLOD.NODE_FORMAT)
+		local nodePositionRadiusByteOffset =
+			nodeFormatInstance:getByteOffset("boundsPositionRadius")
+		local nodeStride = nodeFormatInstance:getStride()
+		local nodeMin, nodeMax = _nodeMin, _nodeMax
+		local modelMin, modelMax = _modelMin, _modelMax
+		local transformedModelMin, transformedModelMax =
+			_transformedModelMin, _transformedModelMax
+
+		local isPending = false
+		local hadData = false
+		for _, modelResource in ipairs(self.models) do
+			if not modelResource:getIsReady() then
+				isPending = true
+			else
+				modelMin:from(math.huge)
+				modelMax:from(-math.huge)
+
+				local model = modelResource:get()
+				for i = 1, model:getMeshCount() do
+					local mesh = model:getMesh(i)
+
+					local meshMin, meshMax = mesh:getBounds()
+					AABB.union(modelMin, modelMax, meshMin, meshMax)
+
+					hadData = true
+				end
+
+				Transform.transformBounds(
+					model:getTransform(),
+					modelMin,
+					modelMax,
+					transformedModelMin,
+					transformedModelMax
+				)
+
+				self.minBounds:min(transformedModelMin, self.minBounds)
+				self.maxBounds:max(transformedModelMax, self.maxBounds)
+			end
+		end
+
+		self.boundsDirty = isPending
+
+		if not hadData then
+			self.minBounds:from(0)
+			self.maxBounds:from(0)
+		end
+	end
+end
+
+--- @private
+function ObjectHandle:_updateTransformedBounds()
+	Transform.transformBounds(
+		self.transform,
+		self.minBounds,
+		self.maxBounds,
+		self.transformedMinBounds,
+		self.transformedMaxBounds
+	)
+
+	if not self.boundsDirty then
+		self.transformedBoundsDirty = false
+	end
+end
+
+--- @private
+function ObjectHandle:_updateBounds()
+	if self.boundsDirty then
+		self:_updateStaticBounds()
+	end
+
+	if self.transformedBoundsDirty then
+		self:_updateTransformedBounds()
+	end
+end
+
+function ObjectHandle:getStaticBounds()
+	self:_updateBounds()
+
+	return self.minBounds, self.maxBounds
+end
+
+function ObjectHandle:getTransformedBounds()
+	self:_updateBounds()
+
+	return self.transformedMinBounds, self.transformedMaxBounds
 end
 
 --- @param pointer RatScratch.Pipeline.ObjectHandle.Pointer
@@ -158,7 +293,7 @@ function ObjectHandle.less(a, b)
 	return a.id < b.id
 end
 
-ObjectHandle.listen, ObjectHandle.silence = EventSource.mixin("eventSource")
+EventSource.mixin(ObjectHandle)
 
 --- @param resource RatScratch.Resource.Resource
 --- @param resourceType RatScratch.Common.BaseObject | unknown
@@ -169,9 +304,8 @@ function ObjectHandle:addResource(resource, resourceType)
 	end
 
 	self.resourcesByInstance[resource] = true
-	self.eventSource:process(
-		ObjectHandleEvent.fromResourceAdded(resource, resourceType)
-	)
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromResourceAdded(resource, resourceType))
 
 	return true
 end
@@ -185,9 +319,8 @@ function ObjectHandle:removeResource(resource, resourceType)
 	end
 
 	self.resourcesByInstance[resource] = nil
-	self.eventSource:process(
-		ObjectHandleEvent.fromResourceRemoved(resource, resourceType)
-	)
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromResourceRemoved(resource, resourceType))
 
 	return true
 end
@@ -221,7 +354,8 @@ function ObjectHandle:_updateSkeleton(skeleton)
 
 	local previousAnimator = self.animator
 	self.animator = Animator(self.animatorProvider)
-	self.eventSource:process(ObjectHandleEvent.fromAnimatorAdded(self.animator))
+	self:getEventSource()
+		:process(ObjectHandleEvent.fromAnimatorAdded(self.animator))
 
 	if previousAnimator then
 		self.animator:copyFrom(previousAnimator)
@@ -265,9 +399,8 @@ function ObjectHandle:detachSkeleton()
 	self:removeResource(self.skeleton, Skeleton)
 
 	if self.animator then
-		self.eventSource:process(
-			ObjectHandleEvent.fromAnimatorRemoved(self.animator)
-		)
+		self:getEventSource()
+			:process(ObjectHandleEvent.fromAnimatorRemoved(self.animator))
 		self.animator = nil
 	end
 
@@ -503,6 +636,7 @@ end
 --- @param meshIndex integer
 function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 	local model = modelResource:get()
+	local texturePipeline = self.world:getPipeline(TexturePipeline)
 	local materialPipeline = self.world:getPipeline(MaterialPipeline)
 
 	local meshResource =
@@ -522,6 +656,11 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 	local overrideMaterial = self.overrideMaterials[meshResource]
 	self.overrideMaterials[meshResource] = nil
 
+	self:setModelMeshMaterialAlphaMode(
+		meshResource,
+		materialProperties:getAlphaMode()
+	)
+
 	self:setModelMeshMaterialUniformByArguments(
 		meshResource,
 		"albedoFactor",
@@ -533,6 +672,12 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 			meshResource,
 			"albedoTexture",
 			meshResource:getTexturePointer("albedo")
+		)
+	else
+		self:setModelMeshMaterialUniformByArguments(
+			meshResource,
+			"albedoTexture",
+			texturePipeline:getDefaultPBRTexture("albedo")
 		)
 	end
 
@@ -553,6 +698,12 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 			"metallicRoughnessTexture",
 			meshResource:getTexturePointer("metalRoughness")
 		)
+	else
+		self:setModelMeshMaterialUniformByArguments(
+			meshResource,
+			"metallicRoughnessTexture",
+			texturePipeline:getDefaultPBRTexture("metalRoughness")
+		)
 	end
 
 	self:setModelMeshMaterialUniformByArguments(
@@ -566,6 +717,12 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 			meshResource,
 			"occlusionTexture",
 			meshResource:getTexturePointer("occlusion")
+		)
+	else
+		self:setModelMeshMaterialUniformByArguments(
+			meshResource,
+			"occlusionTexture",
+			texturePipeline:getDefaultPBRTexture("occlusion")
 		)
 	end
 
@@ -581,6 +738,12 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 			"normalTexture",
 			meshResource:getTexturePointer("normal")
 		)
+	else
+		self:setModelMeshMaterialUniformByArguments(
+			meshResource,
+			"normalTexture",
+			texturePipeline:getDefaultPBRTexture("normal")
+		)
 	end
 
 	self:setModelMeshMaterialUniformByArguments(
@@ -595,12 +758,31 @@ function ObjectHandle:_newDefaultMaterialInstance(modelResource, meshIndex)
 			"emissiveTexture",
 			meshResource:getTexturePointer("emissive")
 		)
+	else
+		self:setModelMeshMaterialUniformByArguments(
+			meshResource,
+			"emissiveTexture",
+			texturePipeline:getDefaultPBRTexture("emissive")
+		)
 	end
+
+	self:setModelMeshMaterialUniformByArguments(
+		meshResource,
+		"alphaCutoff",
+		materialProperties:getAlphaCutoff()
+	)
+
+	self:setModelMeshMaterialUniformByArguments(
+		meshResource,
+		"alphaMode",
+		PipelineMaterialInstance.ALPHA_MODE[materialProperties:getAlphaMode()]
+			or 0
+	)
 
 	self.overrideMaterials[meshResource] = overrideMaterial
 
 	if not overrideMaterial then
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialAdded(
 				mesh,
 				self.defaultMaterials[mesh]
@@ -613,6 +795,9 @@ end
 --- @param modelResource RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineModel>
 --- @param previousModel? RatScratch.Pipeline.Graphics3D.PipelineModel
 function ObjectHandle:_updateModel(modelResource, previousModel)
+	self.boundsDirty = true
+	self.transformedBoundsDirty = true
+
 	if not modelResource:getIsReady() then
 		return
 	end
@@ -645,7 +830,7 @@ function ObjectHandle:_updateModel(modelResource, previousModel)
 			end
 
 			if self.defaultMaterials[mesh] then
-				self.eventSource:process(
+				self:getEventSource():process(
 					ObjectHandleEvent.fromMaterialRemoved(
 						mesh,
 						self.defaultMaterials[mesh]
@@ -661,7 +846,7 @@ function ObjectHandle:_updateModel(modelResource, previousModel)
 		end
 	end
 
-	self.eventSource:process(ObjectHandleEvent.fromDrawUpdated())
+	self:getEventSource():process(ObjectHandleEvent.fromDrawUpdated())
 end
 
 --- @private
@@ -727,14 +912,14 @@ function ObjectHandle:setModelMeshMaterial(mesh, material)
 	end
 
 	if self.overrideMaterials[mesh] then
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialRemoved(
 				mesh,
 				self.overrideMaterials[mesh]
 			)
 		)
 	else
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialRemoved(
 				mesh,
 				self.defaultMaterials[mesh]
@@ -744,14 +929,14 @@ function ObjectHandle:setModelMeshMaterial(mesh, material)
 
 	self.overrideMaterials[mesh] = material
 	if self.overrideMaterials[mesh] then
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialAdded(
 				mesh,
 				self.overrideMaterials[mesh]
 			)
 		)
 	else
-		self.eventSource:process(
+		self:getEventSource():process(
 			ObjectHandleEvent.fromMaterialAdded(
 				mesh,
 				self.defaultMaterials[mesh]
@@ -768,8 +953,8 @@ function ObjectHandle:unsetModelMeshMaterial(mesh)
 end
 
 --- @param mesh RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineMesh>
---- @return RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance?
-function ObjectHandle:getMeshMaterial(mesh)
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterialInstance
+function ObjectHandle:getModelMeshMaterial(mesh)
 	return self.overrideMaterials[mesh] or self.defaultMaterials[mesh]
 end
 
@@ -839,8 +1024,20 @@ function ObjectHandle:_bindResourceToUniform(mesh, uniform, resource)
 end
 
 --- @param mesh RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineMesh>
+--- @param alphaMode RatScratch.Graphics.Graphics3D.MaterialAlphaMode
+function ObjectHandle:setModelMeshMaterialAlphaMode(mesh, alphaMode)
+	local materialInstance = self.overrideMaterials[mesh]
+		or self.defaultMaterials[mesh]
+	if not materialInstance then
+		return
+	end
+
+	materialInstance:setAlphaMode(alphaMode)
+end
+
+--- @param mesh RatScratch.Resource.Resource<RatScratch.Pipeline.Graphics3D.PipelineMesh>
 --- @param uniformKey string | integer
---- @param ... number | RatScratch.Resource.Resource<love.ImageData>
+--- @param ... number | RatScratch.Resource.Resource<love.ImageData> | love.ImageData
 function ObjectHandle:setModelMeshMaterialUniformByArguments(
 	mesh,
 	uniformKey,
@@ -860,14 +1057,24 @@ function ObjectHandle:setModelMeshMaterialUniformByArguments(
 
 		local value = ...
 		if value ~= nil then
-			--- @cast value RatScratch.Resource.Resource<love.ImageData>
-			assert(
-				Object.isDerived(Resource, Object.getType(value)),
-				"value is not resource"
-			)
-			self:addResource(value, "love.ImageData")
+			if type(value) == "userdata" then
+				--- @cast value love.ImageData
+				assert(
+					value:typeOf("ImageData"),
+					"expected ImageData, got %s",
+					value:type()
+				)
+				materialInstance:setUniformByArguments(uniformKey, value)
+			else
+				--- @cast value RatScratch.Resource.Resource<love.ImageData>
+				assert(
+					Object.isDerived(Resource, Object.getType(value)),
+					"value is not resource"
+				)
+				self:addResource(value, "love.ImageData")
 
-			self:_bindResourceToUniform(mesh, uniform, value)
+				self:_bindResourceToUniform(mesh, uniform, value)
+			end
 		end
 	else
 		--- @diagnostic disable-next-line: param-type-mismatch
@@ -896,14 +1103,24 @@ function ObjectHandle:setModelMeshMaterialUniformByValue(
 		self:_unbindUniformResource(mesh, uniform)
 
 		if value ~= nil then
-			--- @cast value RatScratch.Resource.Resource<love.ImageData>
-			assert(
-				Object.isDerived(Resource, Object.getType(value)),
-				"value is not resource"
-			)
-			self:addResource(value, "love.ImageData")
+			if type(value) == "userdata" then
+				--- @cast value love.ImageData
+				assert(
+					value:typeOf("ImageData"),
+					"expected ImageData, got %s",
+					value:type()
+				)
+				materialInstance:setUniformByArguments(uniformKey, value)
+			else
+				--- @cast value RatScratch.Resource.Resource<love.ImageData>
+				assert(
+					Object.isDerived(Resource, Object.getType(value)),
+					"value is not resource"
+				)
+				self:addResource(value, "love.ImageData")
 
-			self:_bindResourceToUniform(mesh, uniform, value)
+				self:_bindResourceToUniform(mesh, uniform, value)
+			end
 		end
 	else
 		materialInstance:setUniformByValue(uniformKey, value)

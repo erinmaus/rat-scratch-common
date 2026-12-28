@@ -2,9 +2,21 @@
   "material": {
     "name": "Basic",
     "passes": ["forward", "deferred"],
+    "properties": [
+      "albedo",
+      "normal",
+      "metal",
+      "roughness",
+      "occlusion",
+      "emissive",
+      "fluorescence"
+    ],
+    "vertexOutputs": ["position", "normal", "tangent", "textureCoordinate"],
     "shader": {
-      "light": "@Pipeline/Materials/BasicMaterial/BasicMaterial.light.glsl",
-      "fragment": "@Pipeline/Materials/BasicMaterial/BasicMaterial.frag.glsl"
+      "shade": "@Pipeline/Materials/BasicMaterial/BasicMaterial.shade.glsl",
+      "fragment": "@Pipeline/Materials/BasicMaterial/BasicMaterial.frag.glsl",
+      "mask": "@Pipeline/Materials/BasicMaterial/BasicMaterial.mask.glsl",
+      "blend": "@Pipeline/Materials/BasicMaterial/BasicMaterial.blend.glsl"
     },
     "uniforms": [
       {
@@ -65,6 +77,16 @@
       {
         "name": "fluorescenceTexture",
         "format": "texture"
+      },
+      {
+        "name": "alphaMode",
+        "format": "uint32",
+        "value": [0]
+      },
+      {
+        "name": "alphaCutoff",
+        "format": "float",
+        "value": [0.5]
       }
     ]
   }

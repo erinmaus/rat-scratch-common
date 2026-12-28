@@ -1,0 +1,1 @@
+<% if load.matrix then -%>properties.<%- load.name -%>[<%- channel.propertyComponent - 1 -%>][<%- channel.propertyRow - 1 -%>]<% elseif load.scalar then -%>properties.<%- load.name -%><% else -%>properties.<%- load.name -%>[<%- channel.propertyComponent - 1 -%>]<% end %>

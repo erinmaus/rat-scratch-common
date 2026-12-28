@@ -5,10 +5,9 @@ local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local EventSource = require("rat-scratch-common").EventSource
 local LightEvent = require("rat-scratch-pipeline.LightEvent")
 
---- @class RatScratch.Pipeline.Light : RatScratch.Common.BaseObject
+--- @class RatScratch.Pipeline.Light : RatScratch.Common.BaseObject, RatScratch.Common.IEventSource<RatScratch.Pipeline.Light>
 --- @field private color RatScratch.Graphics.LinearColor
 --- @field private ultraviolet number
---- @field private eventSource RatScratch.Common.EventSource<RatScratch.Pipeline.Light>
 --- @field private isShadowCaster boolean
 --- @field private isDirty boolean
 --- @overload fun(): RatScratch.Pipeline.Light
@@ -28,17 +27,21 @@ function Light:new()
 	self.color = LinearColor()
 	self.ultraviolet = 0
 	self.isShadowCaster = false
-	self.eventSource = EventSource(self)
 	self.isDirty = false
 end
 
-Light.listen, Light.silence = EventSource.mixin("eventSource")
+EventSource.mixin(Light)
+
+--- @protected
+function Light:getIsDirty()
+	return self.isDirty
+end
 
 --- @protected
 function Light:dirty()
 	if not self.isDirty then
 		self.isDirty = true
-		self.eventSource:process(LightEvent.fromUpdate())
+		self:getEventSource():process(LightEvent.fromUpdate())
 	end
 end
 

@@ -1,25 +1,20 @@
 #include "@Pipeline/Base/Light/DefaultApplyLights.frag.glsl"
+#include "@Pipeline/Base/Light/ApplyLightsImpl.common.glsl"
 #include "@Pipeline/Common/Buffers/Draw.common.glsl"
 #include "@Pipeline/Common/Buffers/Lights.common.glsl"
 #include "@Pipeline/Common/Index.common.glsl"
 #include "@Pipeline/Common/Lights.common.glsl"
+#include "@Pipeline/Base/Light/Types.common.glsl"
+#include "@Pipeline/Common/Camera.common.glsl"
+#include "@Pipeline/Common/PBR.common.glsl"
 
 #include "@Generated/Pipeline/Config.common.glsl"
-#include "@Generated/Pipeline/Material/Properties.common.glsl"
-#include "@Generated/Pipeline/Light/Lights.common.glsl"
-#include "@Generated/Pipeline/Light/ApplyLights.common.glsl"
+#include "@Generated/PropertySchemas/Material.common.glsl"
+#include "@Generated/Pipeline/Path/Opaque/Light/ApplyLights.common.glsl"
 
-uint ratApplyLightsImplGetIndex(vec3 position, uint i, uint layer)
-{
-	vec3 clampedPosition = clamp(position, vec3(0.0), vec3(1.0));
-	uvec3 coordinate = uvec3(floor(clampedPosition * vec3(RAT_SCRATCH_PIPELINE_CONFIG_LIGHT_CELLS)));
-	coordinate = min(coordinate, RAT_SCRATCH_PIPELINE_CONFIG_LIGHT_CELLS - uvec3(1));
+#include "@Pipeline/Common/Textures/Reflection.common.glsl"
 
-	uvec4 dimensions =
-		uvec4(RAT_SCRATCH_PIPELINE_CONFIG_LIGHT_CELLS, RAT_SCRATCH_PIPELINE_CONFIG_MAX_LIGHTS_PER_CELL + 1);
-	uint offset = dimensions.x * dimensions.y * dimensions.z * dimensions.w * layer;
-	return coordinateToIndex(uvec4(coordinate, i), dimensions) + offset;
-}
+#include "@Pipeline/Raycast/Scene.common.glsl"
 
 void ratApplyLights(in RatScratchPipelineFragmentOutput fragmentOutput, inout RatScratchPipelineLightResult result)
 {
@@ -29,14 +24,17 @@ void ratApplyLights(in RatScratchPipelineFragmentOutput fragmentOutput, inout Ra
 	RatScratchPipelinePointLight pointLight;
 	RatScratchPipelineSpotLight spotLight;
 
-	uint lightsCount =
-		rat_LightCountIndices[ratApplyLightsImplGetIndex(fragmentOutput.screenPosition, 0, fragmentOutput.cameraIndex)];
+	uvec3 lightCoordinate, lightDimensions;
+	ratApplyLightsImplGetLightDimensionsCoordinate(fragmentOutput.screenPosition, lightCoordinate, lightDimensions);
+
+	uint lightsCount = rat_LightCountIndices[ratApplyLightsImplGetIndex(uvec3(0, lightCoordinate.yz), lightDimensions,
+																		fragmentOutput.cameraIndex)];
 	lightsCount = min(lightsCount, RAT_SCRATCH_PIPELINE_CONFIG_MAX_LIGHTS_PER_CELL);
 
 	for (uint i = 0; i < lightsCount; ++i)
 	{
-		uint lightIndex = rat_LightCountIndices[ratApplyLightsImplGetIndex(fragmentOutput.screenPosition, i + 1,
-																		   fragmentOutput.cameraIndex)];
+		uint lightIndex = rat_LightCountIndices[ratApplyLightsImplGetIndex(
+			uvec3(i + 1, lightCoordinate.yz), lightDimensions, fragmentOutput.cameraIndex)];
 		light = rat_Lights[lightIndex];
 
 		switch (ratGetLightType(light))
@@ -58,5 +56,10 @@ void ratApplyLights(in RatScratchPipelineFragmentOutput fragmentOutput, inout Ra
 			ratApplyLight(fragmentOutput, spotLight, result);
 			break;
 		}
+	}
+
+	if (rat_ReflectionProbeCount > 0)
+	{
+		ratApplyLightsImplEnvironmentProbes(fragmentOutput, result);
 	}
 }

@@ -1,0 +1,1 @@
+imageLoad(rat_GBuffer<%- channel.attachment -%>, pixel)[<%- channel.component - 1 -%>]

@@ -1,4 +1,5 @@
 return {
+	PipelineBLAS = require("rat-scratch-pipeline.Graphics3D.PipelineBLAS"),
 	PipelineLOD = require("rat-scratch-pipeline.Graphics3D.PipelineLOD"),
 	PipelineMaterial = require(
 		"rat-scratch-pipeline.Graphics3D.PipelineMaterial"
@@ -14,9 +15,6 @@ return {
 	),
 	PipelineMaterialUniform = require(
 		"rat-scratch-pipeline.Graphics3D.PipelineMaterialUniform"
-	),
-	PipelineMaterialUniformsBuffer = require(
-		"rat-scratch-pipeline.Graphics3D.PipelineMaterialUniformsBuffer"
 	),
 	PipelineMesh = require("rat-scratch-pipeline.Graphics3D.PipelineMesh"),
 	PipelineModel = require("rat-scratch-pipeline.Graphics3D.PipelineModel"),

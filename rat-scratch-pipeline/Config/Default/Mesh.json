@@ -1,0 +1,220 @@
+{
+  "pipeline": {
+    "version": "1.0.0"
+  },
+  "mesh": {
+    "meshletFormat": {
+      "triangleCount": 128
+    },
+    "vertexBuffers": [
+      {
+        "role": "static",
+        "buffer": "VertexPositions",
+        "format": [
+          {
+            "role": "VertexPosition",
+            "name": "position",
+            "inputFormat": "floatvec3",
+            "vertexFormat": "floatvec3"
+          }
+        ]
+      },
+      {
+        "role": "static",
+        "buffer": "VertexTextureCoordinates",
+        "format": [
+          {
+            "role": "VertexTexCoord",
+            "name": "textureCoordinate",
+            "inputFormat": "floatvec2",
+            "vertexFormat": "floatvec2"
+          }
+        ]
+      },
+      {
+        "role": "static",
+        "buffer": "VertexColors",
+        "format": [
+          {
+            "role": "VertexColor",
+            "name": "color",
+            "inputFormat": "uint32",
+            "vertexFormat": "floatvec4",
+            "transform": {
+              "to": "packUnorm4x8",
+              "from": "unpackUnorm4x8"
+            }
+          }
+        ]
+      },
+      {
+        "role": "static",
+        "buffer": "VertexNormals",
+        "format": [
+          {
+            "role": "VertexNormal",
+            "name": "normal",
+            "inputFormat": "floatvec2",
+            "vertexFormat": "floatvec3",
+            "transform": {
+              "to": "packNormal2",
+              "from": "unpackNormal2"
+            }
+          }
+        ]
+      },
+      {
+        "role": "static",
+        "buffer": "VertexTangents",
+        "format": [
+          {
+            "role": "VertexTangent",
+            "name": "tangent",
+            "inputFormat": "floatvec3",
+            "vertexFormat": "floatvec4",
+            "transform": {
+              "to": "packTangent3",
+              "from": "unpackTangent3"
+            }
+          }
+        ]
+      },
+      {
+        "role": "skinned",
+        "buffer": "VertexBoneIndicesWeights",
+        "format": [
+          {
+            "role": "VertexBoneIndex",
+            "name": "boneIndex",
+            "inputFormat": "uint32vec2",
+            "vertexFormat": "uint32vec4",
+            "transform": {
+              "to": "packBoneIndices2",
+              "from": "unpackBoneIndices2"
+            }
+          },
+          {
+            "role": "VertexBoneWeight",
+            "name": "boneWeight",
+            "inputFormat": "uint32",
+            "vertexFormat": "floatvec4",
+            "transform": {
+              "to": "packUnorm4x8",
+              "from": "unpackUnorm4x8"
+            }
+          }
+        ]
+      }
+    ],
+    "indexBuffer": {
+      "name": "index",
+      "buffer": "Indices",
+      "format": "uint32"
+    }
+  },
+  "shader": {
+    "outputs": ["position", "normal", "tangent", "textureCoordinate", "color"],
+    "fields": [
+      {
+        "output": "position",
+        "format": [
+          { "format": "floatvec3", "name": "localPosition" },
+          { "format": "floatvec3", "name": "worldPosition" },
+          { "format": "floatvec3", "name": "viewPosition" },
+          { "format": "floatvec3", "name": "screenPosition" },
+          { "format": "floatvec4", "name": "position" }
+        ]
+      },
+      {
+        "output": "normal",
+        "format": [
+          { "format": "floatvec3", "name": "localNormal" },
+          { "format": "floatvec3", "name": "normal" }
+        ]
+      },
+      {
+        "output": "tangent",
+        "format": [
+          { "format": "floatvec4", "name": "tangent" },
+          { "format": "floatvec3", "name": "bitangent" }
+        ]
+      },
+      {
+        "output": "textureCoordinate",
+        "format": [
+          {
+            "format": "floatvec2",
+            "name": "textureCoordinate",
+            "gradient": "always"
+          }
+        ]
+      },
+      {
+        "output": "color",
+        "format": [{ "format": "floatvec4", "name": "color" }]
+      }
+    ],
+    "functions": [
+      {
+        "role": "static",
+        "output": "position",
+        "source": "@Pipeline/Vertex/Static/Position.common.glsl",
+        "attributes": ["position"]
+      },
+      {
+        "role": "skinned",
+        "output": "position",
+        "source": "@Pipeline/Vertex/Skinned/Position.common.glsl",
+        "attributes": ["position", "boneIndex", "boneWeight"]
+      },
+      {
+        "role": "static",
+        "output": "normal",
+        "source": "@Pipeline/Vertex/Static/Normal.common.glsl",
+        "attributes": ["normal"]
+      },
+      {
+        "role": "skinned",
+        "output": "normal",
+        "source": "@Pipeline/Vertex/Skinned/Normal.common.glsl",
+        "attributes": ["normal", "boneIndex", "boneWeight"]
+      },
+      {
+        "role": "static",
+        "output": "tangent",
+        "source": "@Pipeline/Vertex/Static/Tangent.common.glsl",
+        "attributes": ["tangent", "normal"]
+      },
+      {
+        "role": "skinned",
+        "output": "tangent",
+        "source": "@Pipeline/Vertex/Skinned/Tangent.common.glsl",
+        "attributes": ["tangent", "normal", "boneIndex", "boneWeight"]
+      },
+      {
+        "role": "static",
+        "output": "textureCoordinate",
+        "source": "@Pipeline/Vertex/Common/TextureCoordinate.common.glsl",
+        "attributes": ["textureCoordinate"]
+      },
+      {
+        "role": "skinned",
+        "output": "textureCoordinate",
+        "source": "@Pipeline/Vertex/Common/TextureCoordinate.common.glsl",
+        "attributes": ["textureCoordinate"]
+      },
+      {
+        "role": "static",
+        "output": "color",
+        "source": "@Pipeline/Vertex/Common/Color.common.glsl",
+        "attributes": ["color"]
+      },
+      {
+        "role": "skinned",
+        "output": "color",
+        "source": "@Pipeline/Vertex/Common/Color.common.glsl",
+        "attributes": ["color"]
+      }
+    ]
+  }
+}

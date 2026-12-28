@@ -31,7 +31,7 @@ vec2 encodeNormal(vec3 normal)
 		normal.xy = (vec2(1.0) - abs(normal.yx)) * s;
 	}
 
-	normal.xy /= vec2(0.5);
+	normal.xy *= vec2(0.5);
 	normal.xy += vec2(0.5);
 
 	return normal.xy;
@@ -44,11 +44,11 @@ vec3 decodeNormal(vec2 encodedNormal)
 
 	vec3 result = vec3(encodedNormal.x, encodedNormal.y, 1.0 - abs(encodedNormal.x) - abs(encodedNormal.y));
 	vec2 t = vec2(clamp(-result.z, 0.0, 1.0));
-	if (encodedNormal.x >= 0)
+	if (result.x >= 0)
 	{
 		t.x = -t.x;
 	}
-	if (encodedNormal.y >= 0)
+	if (result.y >= 0)
 	{
 		t.y = -t.y;
 	}
@@ -66,6 +66,16 @@ vec2 packNormal2(vec3 normal)
 vec3 unpackNormal2(vec2 packedNormal)
 {
 	return decodeNormal(packedNormal);
+}
+
+uint packHalfNormal2(vec3 normal)
+{
+	return packHalf2x16(encodeNormal(clampNormal(normal)));
+}
+
+vec3 unpackHalfNormal2(uint packedNormal)
+{
+	return decodeNormal(unpackHalf2x16(packedNormal));
 }
 
 vec3 packTangent3(vec4 tangent)
@@ -88,4 +98,14 @@ uvec4 unpackBoneIndices2(uvec2 packedBoneIndices)
 {
 	return uvec4(packedBoneIndices.x & 0xFFFF, (packedBoneIndices.x >> 16) & 0xFFFF, packedBoneIndices.y & 0xFFFF,
 				 (packedBoneIndices.y >> 16) & 0xFFFF);
+}
+
+uvec2 packHDRColor(vec3 value)
+{
+	return uvec2(packHalf2x16(value.rg), packHalf2x16(vec2(value.b, 1.0)));
+}
+
+vec3 unpackHDRColor(uvec2 value)
+{
+	return vec3(unpackHalf2x16(value.x), unpackHalf2x16(value.y).x);
 }

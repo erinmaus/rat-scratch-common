@@ -1,8 +1,9 @@
 local Object = require("rat-scratch-common").Object
+local ResourceArguments = require("rat-scratch-resource.ResourceArguments")
 local ResourceLoaderTask = require("rat-scratch-resource.ResourceLoaderTask")
 
 --- @type love.Channel, love.Channel
-local inputChannel, outputChannel, threadID = ...
+local inputChannel, outputChannel, quitChannel, threadID = ...
 
 ResourceLoaderTask.initialize(threadID)
 
@@ -11,7 +12,17 @@ local resourceTypes = {}
 
 local isRunning = true
 while isRunning do
-	local event = inputChannel:demand()
+	local event = quitChannel:pop()
+	if not event then
+		event = inputChannel:pop()
+	end
+
+	if not event then
+		love.timer.sleep(0.01)
+
+		continue
+	end
+
 	if event.type == "quit" then
 		isRunning = false
 	elseif event.type == "load" then
@@ -21,18 +32,19 @@ while isRunning do
 			resourceType = resourceType()
 		end
 
+		local args = ResourceArguments.decompress(event.filename)
+
 		local data, dependencies, otherResources
 		local success, a, b, c = xpcall(
 			resourceType.loadDataFromFile,
 			debug.traceback,
 			resourceType,
-			event.filename
+			args
 		)
 		if not success then
 			-- TODO: log error message somehow ("a")
 			print(a)
-			data = resourceType:createDefaultResource()
-			dependencies = { resourceType:resolvePath(event.filename) }
+			dependencies = { resourceType:resolvePath(args) }
 		else
 			data, dependencies, otherResources = a, b, c
 		end
@@ -59,7 +71,9 @@ while isRunning do
 						resourceID = event.resourceID,
 						dependencyID = otherResource.dependencyID,
 						resourceType = resourceTypeName,
-						filename = otherResource.filename,
+						filename = ResourceArguments.serialize(
+							otherResource.filename
+						),
 					})
 				end
 			end
@@ -69,6 +83,7 @@ while isRunning do
 			type = "load",
 			resourceID = event.resourceID,
 			resourceData = data,
+			error = not success,
 			modifiedTimes = modifiedTimes,
 		})
 	elseif event.type == "peek" then

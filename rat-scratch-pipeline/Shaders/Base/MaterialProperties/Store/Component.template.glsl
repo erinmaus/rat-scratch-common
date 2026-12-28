@@ -1,0 +1,1 @@
+ratTemplateGetComponent(<%- channel.value -%>, <%- channel.component - 1 -%>u, <%- channel.row - 1 -%>u)

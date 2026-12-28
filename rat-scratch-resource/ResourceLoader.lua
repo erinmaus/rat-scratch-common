@@ -4,6 +4,7 @@ local Table = require("rat-scratch-common").Table
 local assert = require("rat-scratch-common").Debug.assert
 local RatScratchModule = require("lib.rat-scratch-module")
 local Resource = require("rat-scratch-resource.Resource")
+local ResourceArguments = require("rat-scratch-resource.ResourceArguments")
 
 --- @class RatScratch.Resource.ResourceLoader : RatScratch.Common.BaseObject
 --- @overload fun(): RatScratch.Resource.ResourceLoader
@@ -12,28 +13,35 @@ local ResourceLoader = Object()
 ResourceLoader.INPUT_CHANNEL = love.thread.newChannel()
 ResourceLoader.OUTPUT_CHANNEL = love.thread.newChannel()
 
-local _call = _call
+ResourceLoader.PEEK_INTERVAL_SECONDS = 1
 
 local call = function(func, ...)
 	return true, func(...)
 end
 
---- comment
+local safe_call = function(func, ...)
+	return xpcall(func, debug.traceback, ...)
+end
+
+local _call = call
+
 --- @param enabled boolean
 function ResourceLoader.toggleDebug(enabled)
 	if enabled then
-		_call = call
+		_call = safe_call
 	else
-		_call = _call
+		_call = call
 	end
 end
 
 function ResourceLoader.initialize()
 	local processorCount = math.max(love.system.getProcessorCount() - 2, 4)
 
-	--- @type love.Thread[]
+	--- @type { thread: love.Thread, channel: love.Channel}[]
 	local threads = {}
 	for i = 1, processorCount do
+		local channel = love.thread.newChannel()
+
 		local thread = RatScratchModule.newThread(
 			PATH,
 			("%s/Threads/ResourceLoaderThread.lua"):format(
@@ -41,26 +49,22 @@ function ResourceLoader.initialize()
 			),
 			ResourceLoader.OUTPUT_CHANNEL,
 			ResourceLoader.INPUT_CHANNEL,
+			channel,
 			i
 		)
 
-		thread:start(
-			ResourceLoader.OUTPUT_CHANNEL,
-			ResourceLoader.INPUT_CHANNEL,
-			i
-		)
-
-		table.insert(threads, thread)
+		table.insert(threads, { thread = thread, channel = channel })
 	end
 
 	local handle = newproxy(true)
 	getmetatable(handle).__gc = function()
-		for _ = 1, #threads do
-			ResourceLoader.OUTPUT_CHANNEL:push({ type = "quit" })
+		print("collecting...", "#", #threads)
+		for _, thread in ipairs(threads) do
+			thread.channel:push({ type = "quit" })
 		end
 
 		for _, thread in ipairs(threads) do
-			thread:wait()
+			thread.thread:wait()
 		end
 	end
 
@@ -83,54 +87,73 @@ function ResourceLoader.update()
 				--- @type integer
 				local id = event.resourceID
 
-				--- @type any
-				local data = event.resourceData
-
-				--- @type table<string, number>
-				local modifiedTimes = event.modifiedTimes
-
 				local resource = ResourceLoader.RESOURCE_ID_TO_RESOURCE[id]
 				if resource then
 					local resources = ResourceLoader.RESOURCES[resource.type]
+					local instance = resources.instance
 
-					local resourceResult
-					if not resource.resource then
-						local success, result = _call(
-							resources.instance.instantiateFromData,
-							resources.instance,
-							id,
-							data
+					--- @type table<string, number>
+					local modifiedTimes = event.modifiedTimes
+
+					if event.error and not instance:hasDefault() then
+						ResourceLoader._loadErroredResource(
+							resource,
+							modifiedTimes
 						)
-						if not success then
-							result = resources.instance:instantiateFromData(
-								id,
-								resources.instance:createDefaultResource()
-							)
-						end
-
-						resourceResult = result
 					else
-						local success, result = _call(
-							resources.instance.updateFromData,
-							resources.instance,
-							resource.resource,
-							data
-						)
-						if not success then
-							result = resources.instance:updateFromData(
-								resource.resource,
-								resources.instance:createDefaultResource()
-							)
+						--- @type any
+						local data = event.resourceData
+						if event.error then
+							data = instance:createDefaultResource()
 						end
 
-						resourceResult = result
-					end
+						local resourceResult
+						if not resource.resource then
+							local success, result = _call(
+								instance.instantiateFromData,
+								instance,
+								id,
+								data
+							)
+							if not success then
+								if instance:hasDefault() then
+									result = instance:instantiateFromData(
+										id,
+										instance:createDefaultResource(data)
+									)
+								else
+									result = resource.resource
+								end
+							end
 
-					ResourceLoader._loadResource(
-						resource,
-						resourceResult,
-						modifiedTimes
-					)
+							resourceResult = result
+						else
+							local success, result = _call(
+								instance.updateFromData,
+								instance,
+								resource.resource,
+								data
+							)
+							if not success then
+								if instance:hasDefault() then
+									result = instance:updateFromData(
+										resource.resource,
+										instance:createDefaultResource(data)
+									)
+								else
+									result = resource.resource
+								end
+							end
+
+							resourceResult = result
+						end
+
+						ResourceLoader._loadResource(
+							resource,
+							resourceResult,
+							modifiedTimes
+						)
+					end
 				else
 				end
 			elseif event.type == "reload" then
@@ -141,7 +164,7 @@ function ResourceLoader.update()
 				ResourceLoader.OUTPUT_CHANNEL:push({
 					type = "load",
 					resource = resource.type._DEBUG.requireName,
-					filename = resource.filename,
+					filename = ResourceArguments.serialize(resource.filename),
 					resourceID = resource.id,
 				})
 			elseif event.type == "dependency" then
@@ -149,12 +172,14 @@ function ResourceLoader.update()
 					ResourceLoader.RESOURCE_ID_TO_RESOURCE[event.resourceID]
 
 				local resourceType = require(event.resourceType)
+				local args = ResourceArguments.get(
+					ResourceArguments.decompress(event.filename)
+				)
 
 				local otherResource =
-					ResourceLoader._tryLoad(resourceType, event.filename)
+					ResourceLoader._tryLoad(resourceType, args)
 				if not otherResource then
-					otherResource =
-						ResourceLoader._newLoad(resourceType, event.filename)
+					otherResource = ResourceLoader._newLoad(resourceType, args)
 				end
 
 				ResourceLoader.DEPENDENCY_ID_TO_RESOURCE[event.dependencyID] =
@@ -164,14 +189,33 @@ function ResourceLoader.update()
 		end
 	until not event
 
-	for _, resource in pairs(ResourceLoader.RESOURCE_ID_TO_RESOURCE) do
-		if resource.reloading == 0 then
-			ResourceLoader.OUTPUT_CHANNEL:push({
-				type = "peek",
-				resourceID = resource.id,
-				modifiedTimes = resource.modifiedTimes,
-			})
+	ResourceLoader._peek()
+end
+
+do
+	local previousPeekTime = love.timer.getTime()
+
+	--- @private
+	function ResourceLoader._peek()
+		local currentPeekTime = love.timer.getTime()
+		if
+			currentPeekTime
+			< previousPeekTime + ResourceLoader.PEEK_INTERVAL_SECONDS
+		then
+			return
 		end
+
+		for _, resource in pairs(ResourceLoader.RESOURCE_ID_TO_RESOURCE) do
+			if resource.reloading == 0 then
+				ResourceLoader.OUTPUT_CHANNEL:push({
+					type = "peek",
+					resourceID = resource.id,
+					modifiedTimes = resource.modifiedTimes,
+				})
+			end
+		end
+
+		previousPeekTime = currentPeekTime
 	end
 end
 
@@ -180,7 +224,7 @@ ResourceLoader.NEXT_ID = 1
 --- @alias RatScratch.Resource.ResourceLoader.Resource {
 ---   id: integer,
 ---   type: RatScratch.Resource.ResourceType,
----   filename: string,
+---   filename: string | RatScratch.Resource.ResourceArguments,
 ---   resource: RatScratch.Resource.Resource,
 ---   parents: table<RatScratch.Resource.ResourceLoader.Resource, true>,
 ---   modifiedTimes: table<string, number>,
@@ -191,9 +235,14 @@ ResourceLoader.NEXT_ID = 1
 --- @private
 --- @param id integer
 --- @param resourceType RatScratch.Resource.ResourceType
---- @param filename string
+--- @param filename string | RatScratch.Resource.ResourceArguments
 --- @return RatScratch.Resource.ResourceLoader.Resource
 function ResourceLoader._newResource(id, resourceType, filename)
+	local handle = newproxy(true)
+	getmetatable(handle).__gc = function()
+		ResourceArguments.free(filename)
+	end
+
 	return {
 		id = id,
 		type = resourceType,
@@ -202,6 +251,7 @@ function ResourceLoader._newResource(id, resourceType, filename)
 		reloading = 0,
 		dependencies = {},
 		parents = {},
+		handle = handle,
 	}
 end
 
@@ -236,6 +286,19 @@ function ResourceLoader._loadResource(resource, value, modifiedTimes)
 
 	Table.clear(resource.modifiedTimes)
 	ResourceLoader._addResourceModifiedTimes(resource, modifiedTimes)
+
+	for parent in pairs(resource.parents) do
+		parent.reloading = math.max(parent.reloading - 1, 0)
+	end
+end
+
+--- @private
+--- @param resource RatScratch.Resource.ResourceLoader.Resource
+--- @param modifiedTimes table<string, integer>
+function ResourceLoader._loadErroredResource(resource, modifiedTimes)
+	ResourceLoader._addResourceModifiedTimes(resource, modifiedTimes)
+
+	resource.reloading = math.max(resource.reloading - 1, 0)
 
 	for parent in pairs(resource.parents) do
 		parent.reloading = math.max(parent.reloading - 1, 0)
@@ -320,7 +383,7 @@ end
 
 --- @private
 --- @param resourceType RatScratch.Resource.ResourceType
---- @param filename string
+--- @param filename string | RatScratch.Resource.ResourceArguments
 --- @return RatScratch.Resource.ResourceLoader.Resource
 function ResourceLoader._tryLoad(resourceType, filename)
 	local resources = ResourceLoader._getResources(resourceType)
@@ -329,7 +392,7 @@ end
 
 --- @private
 --- @param resourceType RatScratch.Resource.ResourceType
---- @param filename string
+--- @param filename string | RatScratch.Resource.ResourceArguments
 --- @return RatScratch.Resource.ResourceLoader.Resource
 function ResourceLoader._newLoad(resourceType, filename)
 	local resources = ResourceLoader._getResources(resourceType)
@@ -346,7 +409,7 @@ function ResourceLoader._newLoad(resourceType, filename)
 	ResourceLoader.OUTPUT_CHANNEL:push({
 		type = "load",
 		resource = resourceType._DEBUG.requireName,
-		filename = filename,
+		filename = ResourceArguments.serialize(filename),
 		resourceID = id,
 	})
 
@@ -362,12 +425,14 @@ function ResourceLoader.newID()
 end
 
 --- @param resourceType RatScratch.Resource.ResourceType | unknown
---- @param filename string
+--- @param filename string | table
 --- @return RatScratch.Resource.Resource
 function ResourceLoader.load(resourceType, filename)
-	local resource = ResourceLoader._tryLoad(resourceType, filename)
+	local args = ResourceArguments.get(filename)
+
+	local resource = ResourceLoader._tryLoad(resourceType, args)
 	if not resource then
-		resource = ResourceLoader._newLoad(resourceType, filename)
+		resource = ResourceLoader._newLoad(resourceType, args)
 	end
 
 	return resource.resource
@@ -379,6 +444,27 @@ function ResourceLoader.get(id)
 	local resource = ResourceLoader.RESOURCE_ID_TO_RESOURCE[id]
 		or ResourceLoader.DEPENDENCY_ID_TO_RESOURCE[id]
 	return resource and resource.resource or nil
+end
+
+--- @param id integer
+--- @param result? string[]
+--- @return string[]?
+function ResourceLoader.getDependencies(id, result)
+	local resource = ResourceLoader.RESOURCE_ID_TO_RESOURCE[id]
+
+	if resource then
+		result = result or {}
+		Table.clear(result)
+
+		for filename in pairs(resource.modifiedTimes) do
+			table.insert(result, filename)
+		end
+		table.sort(result)
+
+		return result
+	end
+
+	return nil
 end
 
 function ResourceLoader.ready(id)

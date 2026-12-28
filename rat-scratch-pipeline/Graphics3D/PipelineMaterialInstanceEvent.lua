@@ -8,6 +8,7 @@ local EventScope = require("rat-scratch-common").EventScope
 local PipelineMaterialInstanceEvent = Object(Event)
 
 PipelineMaterialInstanceEvent.SET = EventScope.create()
+PipelineMaterialInstanceEvent.MODIFY = EventScope.create()
 
 function PipelineMaterialInstanceEvent:new(scope)
 	Event.new(self, scope)
@@ -22,11 +23,19 @@ end
 function PipelineMaterialInstanceEvent.fromSet(uniform)
 	local result = Event.get(
 		PipelineMaterialInstanceEvent,
-		PipelineMaterialInstanceEvent.MODIFY
+		PipelineMaterialInstanceEvent.SET
 	)
 	result.uniform = uniform
 
 	return result
+end
+
+--- @return RatScratch.Pipeline.Graphics3D.PipelineMaterialInstanceEvent
+function PipelineMaterialInstanceEvent.fromModify()
+	return Event.get(
+		PipelineMaterialInstanceEvent,
+		PipelineMaterialInstanceEvent.MODIFY
+	)
 end
 
 return PipelineMaterialInstanceEvent

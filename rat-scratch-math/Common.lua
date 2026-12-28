@@ -150,12 +150,51 @@ function Common.nextPowerOfTwo(value)
 	return value + 1
 end
 
+--- @param value integer
+--- @return boolean
+function Common.isPowerOfTwo(value)
+	return value >= 1 and bit.band(value, value - 1) == 0
+end
+
 function Common.nextMultiple(value, base)
 	return value + (base - (value % base)) % base
 end
 
 function Common.isMultipleOf(value, base)
 	return value % base == 0
+end
+
+--- @param n integer
+--- @return integer
+function Common.countMSB(n)
+	if n == 0 then
+		return -1
+	end
+
+	local c = 0
+	while n > 0 do
+		n = bit.rshift(n, 1)
+		c = c + 1
+	end
+
+	return c
+end
+
+--- @param n integer
+--- @return integer
+function Common.countLSB(n)
+	if n == 0 then
+		return -1
+	end
+
+	local c = 1
+	local m = 1
+	while bit.band(n, m) == 0 do
+		m = bit.lshift(m, 1)
+		c = c + 1
+	end
+
+	return c
 end
 
 function Common.isOdd(value)

@@ -1,0 +1,33 @@
+{
+  "model": {
+    "name": "PBR",
+    "properties": [
+      "albedo",
+      "metal",
+      "roughness",
+      "normal",
+      "ior",
+      "dispersion",
+      "transmission",
+      "thickness",
+      "attenuationDistance",
+      "attenuationColor",
+      "iridescence",
+      "iridescenceIOR",
+      "iridescenceThickness",
+      "anisotropy",
+      "anisotropyDirection",
+      "retroreflection",
+      "diffuseTransmission",
+      "diffuseTransmissionColor",
+      "tangent",
+      "bitangent",
+      "occlusion",
+      "emissive",
+      "fluorescence"
+    ],
+    "shader": {
+      "raster": "@Pipeline/LightModels/PBR/Evaluate.common.glsl"
+    }
+  }
+}

@@ -1,6 +1,8 @@
 local Object = require("rat-scratch-common").Object
 local Table = require("rat-scratch-common").Table
 
+--- @alias RatScratch.Graphics.Graphics3D.MaterialAlphaMode "opaque" | "mask" | "blend"
+
 --- @class RatScratch.Graphics.Graphics3D.Material : RatScratch.Common.BaseObject
 --- @overload fun(): RatScratch.Graphics.Graphics3D.Material
 --- @field private color number[]
@@ -15,6 +17,7 @@ local Table = require("rat-scratch-common").Table
 --- @field private occlusionTexture? love.Texture | love.ImageData
 --- @field private metalRoughnessTexture? love.Texture | love.ImageData
 --- @field private emissiveTexture? love.Texture | love.ImageData
+--- @field private alphaMode RatScratch.Graphics.Graphics3D.MaterialAlphaMode
 local Material = Object()
 
 function Material:new()
@@ -25,8 +28,10 @@ function Material:new()
 	self.normalScale = 1
 	self.emissive = { 0, 0, 0 }
 	self.alphaCutoff = 0.5
+	self.alphaMode = "opaque"
 end
 
+--- @return number, number, number, number
 function Material:getColor()
 	return Table.unpack(self.color, 1, 4)
 end
@@ -87,6 +92,14 @@ function Material:setEmissive(r, g, b)
 	Table.copy(self.emissive, 1, 3, r, g, b)
 end
 
+function Material:getAlphaMode()
+	return self.alphaMode
+end
+
+function Material:setAlphaMode(value)
+	self.alphaMode = value
+end
+
 function Material:getAlphaCutoff()
 	return self.alphaCutoff
 end
@@ -144,6 +157,10 @@ end
 --- @param materialDefinition RatScratch.Graphics.Graphics3D.MaterialDefinition
 function Material.fromDefinition(materialDefinition)
 	local material = Material()
+
+	if not materialDefinition then
+		return material
+	end
 
 	if
 		materialDefinition.texture and materialDefinition.texture.albedoFactor
@@ -235,6 +252,14 @@ function Material.fromDefinition(materialDefinition)
 		and materialDefinition.emissiveTexture.texture
 	then
 		material:setEmissiveTexture(materialDefinition.emissiveTexture.texture)
+	end
+
+	if materialDefinition.alphaCutoff then
+		material:setAlphaCutoff(materialDefinition.alphaCutoff)
+	end
+
+	if materialDefinition.alphaMode then
+		material:setAlphaMode(materialDefinition.alphaMode)
 	end
 
 	return material
