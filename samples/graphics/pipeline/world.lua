@@ -1,57 +1,220 @@
 local PipelineRuntime = require("rat-scratch-pipeline").PipelineRuntime
 local ResourceLoader = require("rat-scratch-resource").ResourceLoader
+local ResourceEvent = require("rat-scratch-resource").ResourceEvent
 local Scene = require("rat-scratch-pipeline").Scene
 local PipelineRenderer = require("rat-scratch-pipeline").PipelineRenderer
 local AmbientLight = require("rat-scratch-pipeline").AmbientLight
 local DirectionalLight = require("rat-scratch-pipeline").DirectionalLight
-local Vector3 = require("rat-scratch-math").Vector3
-local Quaternion = require("rat-scratch-math").Quaternion
-local MathCommon = require("rat-scratch-math").Common
+local PointLight = require("rat-scratch-pipeline").PointLight
+local SpotLight = require("rat-scratch-pipeline").SpotLight
 local LightPipeline = require("rat-scratch-pipeline").LightPipeline
 local GLTF = require("rat-scratch-gltf")
 local ExtendedScene = require("rat-scratch-pipeline-tools").Model.ExtendedScene
 local PipelineConfig = require("rat-scratch-pipeline").PipelineConfig
 local GammaColor = require("rat-scratch-graphics").GammaColor
-local PointLight = require("rat-scratch-pipeline").PointLight
-local ResourceEvent = require("rat-scratch-resource").ResourceEvent
 local Camera = require("rat-scratch-pipeline").Camera
 local ArcballCameraView = require("rat-scratch-pipeline").ArcballCameraView
+local PerspectiveFOVCameraProjection =
+	require("rat-scratch-pipeline").PerspectiveFOVCameraProjection
 local ShadowRenderPass = require("rat-scratch-pipeline").ShadowRenderPass
 local BufferFormat = require("rat-scratch-graphics").Graphics3D.BufferFormat
 local IndirectDraw = require("rat-scratch-pipeline").IndirectDraw
 local RenderBuffer = require("rat-scratch-pipeline").RenderBuffer
-local DepthRendererPass = require("rat-scratch-pipeline").DepthRendererPass
 local VisibilityRenderPass =
 	require("rat-scratch-pipeline.VisibilityRenderPass")
-local BLASInstance = require("rat-scratch-graphics").BLASInstance
-local BLASInstanceBVH = require("rat-scratch-graphics").BLASInstanceBVH
-local AccelerationStructure =
-	require("rat-scratch-graphics").AccelerationStructure
 local OpaqueRenderPass = require("rat-scratch-pipeline").OpaqueRenderPass
-local Table = require("rat-scratch-common").Table
-local MeshBVH = require("rat-scratch-graphics").MeshBVH
-local BVH = require("rat-scratch-graphics").BVH
+local ForwardRendererPass = require("rat-scratch-pipeline").ForwardRendererPass
 local FilteredCullResult = require("rat-scratch-pipeline").FilteredCullResult
 local SortedCullResult = require("rat-scratch-pipeline").SortedCullResult
-local ReflectionRenderPass =
-	require("rat-scratch-pipeline").ReflectionRenderPass
-local ReflectionProbe = require("rat-scratch-pipeline").ReflectionProbe
-local ReflectionProbePipeline =
-	require("rat-scratch-pipeline.ReflectionProbePipeline")
-local PerspectiveFOVCameraProjection =
-	require("rat-scratch-pipeline").PerspectiveFOVCameraProjection
 local PipelineSceneResourceType =
 	require("rat-scratch-pipeline").Resources.PipelineSceneResourceType
 local PipelineScenePointer =
 	require("rat-scratch-pipeline").Resources.PipelineScenePointer
 local AnimationPipeline = require("rat-scratch-pipeline").AnimationPipeline
+local Vector3 = require("rat-scratch-math").Vector3
+local Quaternion = require("rat-scratch-math").Quaternion
 
 local demo = {}
+
+local SOURCE_FILENAME = "samples/assets/gltf/sponza.gltf"
+local PIPELINE_FILENAME = "shoe_pipeline.glb"
+local FALLBACK_FILENAME = "shoe_pipeline.gltf"
+
+local MODE_FORWARD = "forward"
+local MODE_VISIBILITY = "visibility"
+
+local LIGHT_COUNT = 100
+local LIGHT_COLOR_MIN = 0.6
+local LIGHT_COLOR_MAX = 1
+local LIGHT_ATTENUATION_MIN = 0.1
+local LIGHT_ATTENUATION_MAX = 0.5
+local LIGHT_ORBIT_RADIUS_MIN = 0.05
+local LIGHT_ORBIT_RADIUS_MAX = 0.2
+local LIGHT_ORBIT_SPEED_MIN = 0.2
+local LIGHT_ORBIT_SPEED_MAX = 1
+local LIGHT_DIRECTION_TILT_MIN = 0.2
+local LIGHT_DIRECTION_TILT_MAX = 0.8
+local LIGHT_DIRECTION_SPEED_MIN = 0.3
+local LIGHT_DIRECTION_SPEED_MAX = 1.5
+local LIGHT_CUTOFF_MIN = 0.25
+local LIGHT_CUTOFF_MAX = 0.75
+
+--- @param generator love.RandomGenerator
+--- @param result RatScratch.Math.Vector3
+--- @return RatScratch.Math.Vector3
+local function randomUnitVector(generator, result)
+	local z = generator:random() * 2 - 1
+	local angle = generator:random() * math.pi * 2
+	local radius = math.sqrt(1 - z * z)
+
+	return result:from(radius * math.cos(angle), radius * math.sin(angle), z)
+end
+
+--- @param generator love.RandomGenerator
+--- @param minimum number
+--- @param maximum number
+--- @return number
+local function randomSignedRange(generator, minimum, maximum)
+	local value = minimum + generator:random() * (maximum - minimum)
+	if generator:random() < 0.5 then
+		value = -value
+	end
+
+	return value
+end
+
+local lightRotation = Quaternion()
+local lightOffset = Vector3()
+local lightPosition = Vector3()
+local lightDirection = Vector3()
+
+--- @param state table
+--- @param time number
+local function updateOrbitLight(state, time)
+	local angle = state.phase + state.speed * time
+	Quaternion.fromAxisAngle(state.axis, angle, lightRotation)
+	lightRotation:transformVector(state.orbitOffset, lightOffset)
+	state.light:setPosition(lightOffset:add(state.center, lightPosition))
+
+	if state.directionAxis then
+		local directionAngle = state.directionPhase
+			+ state.directionSpeed * time
+		Quaternion.fromAxisAngle(
+			state.directionAxis,
+			directionAngle,
+			lightRotation
+		)
+		lightRotation:transformVector(state.directionStart, lightDirection)
+		state.light:setDirection(lightDirection)
+	end
+end
+
+--- @param scene RatScratch.Pipeline.Scene
+--- @return table[]
+local function spawnOrbitLights(scene)
+	local lights = {}
+	local generator = love.math.newRandomGenerator()
+	local minBounds, maxBounds = scene:getBounds()
+	local width = maxBounds.x - minBounds.x
+	local height = maxBounds.y - minBounds.y
+	local depth = maxBounds.z - minBounds.z
+	local halfY = height * 0.5
+	local orbitRadiusScale = math.max(height, 1)
+
+	for index = 1, LIGHT_COUNT do
+		local state = {
+			center = Vector3(
+				minBounds.x + generator:random() * width,
+				minBounds.y + generator:random() * halfY,
+				minBounds.z + generator:random() * depth
+			),
+			axis = randomUnitVector(generator, Vector3()),
+			orbitOffset = randomUnitVector(generator, Vector3()):scale(
+				orbitRadiusScale
+					* (
+						LIGHT_ORBIT_RADIUS_MIN
+						+ generator:random()
+							* (LIGHT_ORBIT_RADIUS_MAX - LIGHT_ORBIT_RADIUS_MIN)
+					)
+			),
+			phase = generator:random() * math.pi * 2,
+			speed = randomSignedRange(
+				generator,
+				LIGHT_ORBIT_SPEED_MIN,
+				LIGHT_ORBIT_SPEED_MAX
+			),
+		}
+
+		local light
+		if index % 2 == 0 then
+			light = scene:newLight(SpotLight)
+			light:setCutoff(
+				LIGHT_CUTOFF_MIN
+					+ generator:random()
+						* (LIGHT_CUTOFF_MAX - LIGHT_CUTOFF_MIN)
+			)
+
+			local directionAxis = randomUnitVector(generator, Vector3())
+			local reference = math.abs(directionAxis.x) < 0.9 and Vector3.UNIT_X
+				or Vector3.UNIT_Y
+			local perpendicular =
+				directionAxis:cross(reference, Vector3()):normalize()
+			local tilt = LIGHT_DIRECTION_TILT_MIN
+				+ generator:random()
+					* (LIGHT_DIRECTION_TILT_MAX - LIGHT_DIRECTION_TILT_MIN)
+			local tiltCosine = math.cos(tilt)
+			local tiltSine = math.sin(tilt)
+
+			state.directionAxis = directionAxis
+			state.directionStart = Vector3(
+				directionAxis.x * tiltCosine + perpendicular.x * tiltSine,
+				directionAxis.y * tiltCosine + perpendicular.y * tiltSine,
+				directionAxis.z * tiltCosine + perpendicular.z * tiltSine
+			)
+			state.directionPhase = generator:random() * math.pi * 2
+			state.directionSpeed = randomSignedRange(
+				generator,
+				LIGHT_DIRECTION_SPEED_MIN,
+				LIGHT_DIRECTION_SPEED_MAX
+			)
+		else
+			light = scene:newLight(PointLight)
+		end
+
+		light:setColor(
+			GammaColor(
+				LIGHT_COLOR_MIN
+					+ generator:random()
+						* (LIGHT_COLOR_MAX - LIGHT_COLOR_MIN),
+				LIGHT_COLOR_MIN
+					+ generator:random()
+						* (LIGHT_COLOR_MAX - LIGHT_COLOR_MIN),
+				LIGHT_COLOR_MIN
+					+ generator:random()
+						* (LIGHT_COLOR_MAX - LIGHT_COLOR_MIN),
+				1
+			)
+		)
+		light:setAttenuation(
+			orbitRadiusScale
+				* (
+					LIGHT_ATTENUATION_MIN
+					+ generator:random()
+						* (LIGHT_ATTENUATION_MAX - LIGHT_ATTENUATION_MIN)
+				)
+		)
+		state.light = light
+		updateOrbitLight(state, 0)
+		lights[index] = state
+	end
+
+	return lights
+end
 
 local function makeGLB()
 	local pipelineConfig = PipelineConfig.loadDefault()
 
-	local parser = GLTF.loadFromFilesystem("samples/assets/gltf/room_pax.glb")
+	local parser = GLTF.loadFromFilesystem(SOURCE_FILENAME)
 	local scene = parser:loadScene(1, {
 		attributes = {
 			static = {
@@ -65,94 +228,70 @@ local function makeGLB()
 	local builder = GLTF.Builder()
 	extendedScene:serialize(builder)
 
-	local parser = builder:build("shoe_pipeline.glb")
-	local s, r = pcall(GLTF.saveGLB, "shoe_pipeline.glb", parser)
-	if not s then
-		print(r)
+	local parser = builder:build("sponza.gltf")
+	local succeeded, result = pcall(GLTF.saveGLB, PIPELINE_FILENAME, parser)
+	if not succeeded then
+		print(result)
 
-		s, r = pcall(
+		succeeded, result = pcall(
 			GLTF.saveGLTF,
-			"shoe_pipeline.gltf",
+			FALLBACK_FILENAME,
 			"shoe_pipeline%d.bin",
 			parser
 		)
-		assert(s, r)
+		assert(succeeded, result)
 
-		return "shoe_pipeline.gltf"
+		return FALLBACK_FILENAME
 	end
 
-	return "shoe_pipeline.glb"
+	return PIPELINE_FILENAME
 end
 
 function demo.load()
-	local filename = os.getenv("FILENAME") or "shoe_pipeline.gltf"
+	local force = os.getenv("REBUILD") ~= nil
+	if force then
+		love.filesystem.remove(PIPELINE_FILENAME)
+		love.filesystem.remove(FALLBACK_FILENAME)
+
+		makeGLB()
+	end
+
+	local filename = PIPELINE_FILENAME
 	if not love.filesystem.getInfo(filename) then
-		filename = makeGLB()
+		if love.filesystem.getInfo(FALLBACK_FILENAME) then
+			filename = FALLBACK_FILENAME
+		else
+			filename = makeGLB()
+		end
 	end
 
 	ResourceLoader.toggleDebug(false)
 
 	local pipelineRuntime = PipelineRuntime.loadDefault()
-	demo.runtime = pipelineRuntime
-
 	local renderer = PipelineRenderer(pipelineRuntime)
 	local world = renderer:getWorld()
 	local scene = Scene(world)
 	local object = world:newStaticObject()
 	object:move(scene)
 
-	demo.bvh = {}
-	-- local sceneDefinition = GLTF.loadFromFilesystem("shoe_pipeline.gltf"):loadScene()
-	-- for i = 1, #sceneDefinition.models do
-	-- 	for j = 1, #sceneDefinition.models[i].meshes do
-	-- 		table.insert(demo.bvh, {
-	-- 			transform = sceneDefinition.models[i].transform,
-	-- 			bvh = MeshBVH.fromMeshDefinition(BVH.DEFAULT_SAH_BUILD_STRATEGY, sceneDefinition.models[i].meshes[j])
-	-- 		})
-	-- 	end
-	-- end
-
 	local sceneResource =
 		ResourceLoader.load(PipelineSceneResourceType, filename)
 
+	local lightsSpawned = false
 	local function applyScene(resource)
 		--- @type RatScratch.Pipeline.Graphics3D.PipelineScene
-		local scene = resource:get()
+		local pipelineScene = resource:get()
 
-		--- @type RatScratch.Graphics.BLASInstance<RatScratch.Pipeline.Graphics3D.PipelineMesh>[]
-		local blasInstances = {}
-
-		local meshToModel = {}
-
-		for i = 1, scene:getModelCount() do
-			local modelResource =
+		for i = 1, pipelineScene:getModelCount() do
+			object:attachModel(
 				PipelineScenePointer.newModelPointer(sceneResource, i)
-			object:attachModel(modelResource)
-
-			local model = scene:getModel(i)
-			for j = 1, model:getMeshCount() do
-				local mesh = model:getMesh(j)
-				local min, max = mesh:getBounds()
-
-				local blasInstance = BLASInstance(mesh, min, max)
-				blasInstance:setTransform(model:getTransform())
-
-				local r, g, b, a = mesh:getMaterial():getColor()
-				table.insert(blasInstances, blasInstance)
-
-				meshToModel[mesh] = model
-			end
+			)
 		end
 
-		local bvh = BLASInstanceBVH.fromBLASInstances(
-			BVH.DEFAULT_STACKLESS_BUILD_STRATEGY,
-			blasInstances
-		)
-		local tlas = AccelerationStructure.fromBVH(nil, bvh)
-
-		demo.meshToModel = meshToModel
-		demo.blasInstances = blasInstances
-		demo.tlas = tlas
+		if not lightsSpawned then
+			lightsSpawned = true
+			demo.lights = spawnOrbitLights(scene)
+		end
 	end
 
 	sceneResource:listen(ResourceEvent.MODIFY, function(_, resource)
@@ -162,9 +301,6 @@ function demo.load()
 		applyScene(sceneResource)
 	end
 
-	demo.reflectionProbes = {}
-	demo.minBounds, demo.maxBounds = Vector3(), Vector3()
-
 	world:getPipeline(AnimationPipeline):loadDefaultShaders()
 
 	local ambientLight = scene:newLight(AmbientLight)
@@ -173,30 +309,6 @@ function demo.load()
 
 	local directionalLight = scene:newLight(DirectionalLight)
 	directionalLight:setColor(GammaColor(0.85098, 0.326, 0.556863, 1))
-
-	local pointLights = {}
-	for i = 1, 5 do
-		local pointLightInfo = {
-			offsets = {
-				x = {},
-				y = {},
-				z = {},
-			},
-		}
-
-		for key in pairs(pointLightInfo.offsets) do
-			for i = 1, love.math.random(2, 5) do
-				pointLightInfo.offsets[key][i] = love.math.random()
-			end
-		end
-
-		local pointLight = scene:newLight(PointLight)
-		pointLight:setIsShadowCaster(true)
-		pointLight:setAttenuation(love.math.random(5, 10))
-
-		pointLightInfo.light = pointLight
-		table.insert(pointLights, pointLightInfo)
-	end
 
 	demo.projection = PerspectiveFOVCameraProjection()
 	demo.projection:setSize(love.graphics.getDimensions())
@@ -213,15 +325,14 @@ function demo.load()
 
 	scene:setCamera(camera)
 	scene:getPipeline(LightPipeline):loadDefaultShaders()
-	scene:getPipeline(ReflectionProbePipeline):loadDefaultShaders()
 
 	demo.runtime = pipelineRuntime
 	demo.renderer = renderer
 	demo.world = world
 	demo.scene = scene
 	demo.directionalLight = directionalLight
-	demo.pointLights = pointLights
-	demo.cullResult = scene:newCullResult()
+	demo.mode = MODE_VISIBILITY
+
 	local shadowCullResult = scene:getPipeline(LightPipeline):newCullResult()
 	demo.shadowRenderPass = ShadowRenderPass()
 	demo.shadowRenderPass:setCullResult(shadowCullResult)
@@ -240,34 +351,18 @@ function demo.load()
 	demo.shadowRenderPass:setOpaqueResult(demo.shadowOpaqueSortedCullResult)
 	demo.shadowRenderPass:setMaskResult(demo.shadowMaskSortedCullResult)
 	demo.shadowRenderPass:attach(
-		demo.runtime:getDefaultQualityPreset(),
-		demo.world,
-		demo.scene
+		pipelineRuntime:getDefaultQualityPreset(),
+		world,
+		scene
 	)
 
-	demo.reflectionRenderPass = ReflectionRenderPass()
-
-	demo.renderBuffer = RenderBuffer({
-		"srgba8",
-	}, "depth32f")
-	demo.renderBuffer:resize(
-		love.graphics.getWidth(),
-		love.graphics.getHeight(),
-		1
-	)
-	-- demo.reflectionRenderPass:addDependency(demo.shadowRenderPass)
-	-- demo.reflectionRenderPass:attach(
-	-- 	demo.runtime:getDefaultQualityPreset(),
-	-- 	demo.world,
-	-- 	demo.scene
-	-- )
-
-	demo.forwardCullResult = demo.scene:newCullResult()
-	demo.filteredCullResult = FilteredCullResult(demo.forwardCullResult)
+	demo.cullResult = scene:newCullResult()
+	demo.filteredCullResult = FilteredCullResult(demo.cullResult)
 	demo.opaqueSortedCullResult = SortedCullResult(
 		demo.filteredCullResult,
 		FilteredCullResult.OPAQUE_PASS_INDIRECT_BUFFER_INDEX,
-		SortedCullResult.SORT_SIGN_OPAQUE
+		SortedCullResult.SORT_SIGN_OPAQUE,
+		SortedCullResult.SORT_MODE_MATERIAL_DEPTH
 	)
 	demo.maskSortedCullResult = SortedCullResult(
 		demo.filteredCullResult,
@@ -280,9 +375,9 @@ function demo.load()
 	demo.visibilityRenderPass:setOpaqueResult(demo.opaqueSortedCullResult)
 	demo.visibilityRenderPass:setMaskResult(demo.maskSortedCullResult)
 	demo.visibilityRenderPass:attach(
-		demo.runtime:getDefaultQualityPreset(),
-		demo.world,
-		demo.scene
+		pipelineRuntime:getDefaultQualityPreset(),
+		world,
+		scene
 	)
 
 	demo.opaqueRenderPass = OpaqueRenderPass()
@@ -290,33 +385,31 @@ function demo.load()
 	demo.opaqueRenderPass:addDependency(demo.shadowRenderPass)
 	demo.opaqueRenderPass:setCullResult(demo.opaqueSortedCullResult)
 	demo.opaqueRenderPass:attach(
-		demo.runtime:getDefaultQualityPreset(),
-		demo.world,
-		demo.scene
+		pipelineRuntime:getDefaultQualityPreset(),
+		world,
+		scene
 	)
 
-	demo.colorCanvas = love.graphics.newTexture(
-		love.graphics.getWidth(),
-		love.graphics.getHeight(),
-		1,
-		{ canvas = true, format = "srgba8" }
+	demo.forwardRenderPass = ForwardRendererPass()
+	demo.forwardRenderPass:setIsOpaque(true)
+	demo.forwardRenderPass:addDependency(demo.shadowRenderPass)
+	demo.forwardRenderPass:setCullResult(demo.opaqueSortedCullResult)
+	demo.forwardRenderPass:attach(
+		pipelineRuntime:getDefaultQualityPreset(),
+		world,
+		scene
 	)
-	demo.depthCanvas = love.graphics.newTexture(
+
+	demo.outputRenderBuffer = RenderBuffer({
+		"srgba8",
+	})
+	demo.outputRenderBuffer:resize(
 		love.graphics.getWidth(),
 		love.graphics.getHeight(),
-		1,
-		{ readable = true, canvas = true, format = "depth32f" }
+		1
 	)
 
 	demo.instancedDraws = { 0, 0, total = 0 }
-
-	demo.centerProbe = ReflectionProbe()
-	--demo.centerProbe:setFar(50)
-	demo.centerProbe:setRadius(25)
-	demo.centerProbe:setRadiusFalloff(30)
-	demo.centerProbe:setIsRealtime(true)
-	demo.centerProbe:setPosition(Vector3(0, 5, 0))
-	demo.scene:getPipeline(ReflectionProbePipeline):add(demo.centerProbe)
 end
 
 demo.isKeyboard = false
@@ -325,41 +418,16 @@ demo.isPanning = false
 demo.isRotating = false
 demo.isElevating = false
 
-local function hitTriangle(mesh, index, origin, direction)
-	local format = demo.runtime:getConfig():getVertexFormatByRole("static", 1)
-	return mesh:raycast(
-		index,
-		format:getBufferName(),
-		format:getInputFormat(),
-		origin,
-		direction
-	)
-end
-
-local _transformedOrigin = Vector3()
-local _transformedDirection = Vector3()
-local _inverse = love.math.newTransform()
-
-local function hitMesh(index, origin, direction)
-	local blasInstance = demo.blasInstances[index]
-	local mesh = blasInstance:getInstance()
-
-	local worldToLocal = _inverse:inverseOf(blasInstance:getTransform())
-
-	local transformedOrigin = origin:transform(worldToLocal, _transformedOrigin)
-	local transformedDirection =
-		direction:perspectiveTransform(worldToLocal, 0, _transformedDirection)
-
-	local blas = mesh:getBLAS():getBLAS()
-	return blas:raycast(
-		transformedOrigin,
-		transformedDirection,
-		hitTriangle,
-		mesh
-	)
-end
-
 function demo.keypressed(key)
+	if key == "tab" then
+		if demo.mode == MODE_FORWARD then
+			demo.mode = MODE_VISIBILITY
+		else
+			demo.mode = MODE_FORWARD
+		end
+		return
+	end
+
 	if demo.isMouse or demo.isKeyboard then
 		return
 	end
@@ -373,29 +441,6 @@ function demo.keypressed(key)
 	elseif key == "3" then
 		demo.isElevating = true
 		demo.isKeyboard = true
-	end
-
-	if key == "space" and demo.tlas then
-		local mx, my = love.mouse.getPosition()
-
-		local v1 = Vector3(mx, my, 0)
-		local v2 = Vector3(mx, my, 0.001)
-
-		local p1 = demo.camera:unproject(v1, love.graphics.getDimensions())
-		local p2 = demo.camera:unproject(v2, love.graphics.getDimensions())
-
-		local origin = p1
-		local direction = p1:direction(p2):normalize()
-
-		local before = love.timer.getTime()
-		local success, t, i = demo.tlas:raycast(origin, direction, hitMesh)
-		local after = love.timer.getTime()
-
-		if success and t < math.huge then
-			print(">>> t", t, "i", i)
-			demo.hit = origin:add(direction:scale(t))
-			demo.hitTime = (after - before) * 1000
-		end
 	end
 end
 
@@ -465,28 +510,16 @@ function demo.mousereleased(x, y, button)
 end
 
 function demo.update()
+	local time = love.timer.getTime()
+
 	demo.directionalLight:setDirection(
-		Vector3(
-			math.cos(love.timer.getTime()),
-			-4,
-			math.sin(love.timer.getTime())
-		)
+		Vector3(math.cos(time), -4, math.sin(time))
 	)
 
-	for _, pointLightInfo in ipairs(demo.pointLights) do
-		local position = Vector3(1, 1, 1)
-
-		for key, value in pairs(pointLightInfo.offsets) do
-			for i = 1, #value do
-				position[key] = position[key]
-					* math.sin(
-						love.timer.getTime() * (math.pi * value[i]) * (1 / 16)
-					)
-			end
+	if demo.lights then
+		for index = 1, #demo.lights do
+			updateOrbitLight(demo.lights[index], time)
 		end
-
-		local minY = Vector3(-math.huge, 1, -math.huge)
-		pointLightInfo.light:setPosition(position:scale(10):max(minY))
 	end
 
 	ResourceLoader.update()
@@ -517,8 +550,8 @@ function demo.update()
 		if allDone then
 			demo.instancedDraws = {}
 			local buffer = {}
-
 			local count = 0
+
 			for i, readback in ipairs(demo.readbacks) do
 				BufferFormat.copyFromByteDataToFlatTable(
 					IndirectDraw.INDIRECT_DRAW_FORMAT,
@@ -529,12 +562,12 @@ function demo.update()
 					buffer
 				)
 
-				local c, o =
+				local _, offset =
 					IndirectDraw.INDIRECT_DRAW_FORMAT_INSTANCE:getCountOffset(
 						"instanceCount"
 					)
 
-				local value = buffer[o]
+				local value = buffer[offset]
 				demo.instancedDraws[i] = value
 				count = count + value
 			end
@@ -543,112 +576,6 @@ function demo.update()
 			demo.instancedDraws.total = count
 		end
 	end
-
-	local minBounds, maxBounds = demo.scene:getStaticBounds()
-	if
-		not (
-			minBounds:equal(demo.minBounds) and maxBounds:equal(demo.maxBounds)
-		) and false
-	then
-		for _, probe in ipairs(demo.reflectionProbes) do
-			demo.scene:getPipeline(ReflectionProbePipeline):remove(probe)
-		end
-		Table.clear(demo.reflectionProbes)
-		local realMinBounds = Vector3(-10, 0, -10)
-		local realMaxBounds = Vector3(10, 11.2, 10)
-
-		local GRID_CELLS_XZ = 2
-		local GRID_CELLS_Y = 1
-		local sx = realMaxBounds.x - realMinBounds.x
-		local sy = realMaxBounds.y - realMinBounds.y
-		local sz = realMaxBounds.z - realMinBounds.z
-		local gx = sx / GRID_CELLS_XZ
-		local gy = sy / GRID_CELLS_Y
-		local gz = sz / GRID_CELLS_XZ
-		local hx, hy, hz = gx / 2, gy / 2, gz / 2
-		local p = 0.5
-
-		for i = 1, GRID_CELLS_XZ do
-			for j = 1, GRID_CELLS_Y do
-				for k = 1, GRID_CELLS_XZ do
-					local x1 = MathCommon.lerp(
-						realMinBounds.x,
-						realMaxBounds.x,
-						(i - 1) / GRID_CELLS_XZ
-					)
-					local x2 = MathCommon.lerp(
-						realMinBounds.x,
-						realMaxBounds.x,
-						i / GRID_CELLS_XZ
-					)
-					local y1 = MathCommon.lerp(
-						realMinBounds.y,
-						realMaxBounds.y,
-						(j - 1) / GRID_CELLS_Y
-					)
-					local y2 = MathCommon.lerp(
-						realMinBounds.y,
-						realMaxBounds.y,
-						j / GRID_CELLS_Y
-					)
-					local z1 = MathCommon.lerp(
-						realMinBounds.z,
-						realMaxBounds.z,
-						(k - 1) / GRID_CELLS_XZ
-					)
-					local z2 = MathCommon.lerp(
-						realMinBounds.z,
-						realMaxBounds.z,
-						k / GRID_CELLS_XZ
-					)
-					local x = (x2 - x1) / 2 + x1
-					local y = (y2 - y1) / 2 + y1
-					y = 0
-					local z = (z2 - z1) / 2 + z1
-
-					local probe = ReflectionProbe()
-					probe:setBounds(Vector3(-hx, -hy, -hz), Vector3(hx, hy, hz))
-					probe:setFalloffBounds(
-						Vector3(-hx - p, -hy - p, -hz - p),
-						Vector3(hx + p, hy + p, hz + p)
-					)
-					--probe:setFar(50)
-					probe:setPosition(Vector3(x, y, z))
-					probe:setIsRealtime(true)
-					print("...", x, y, z)
-
-					demo.scene:getPipeline(ReflectionProbePipeline):add(probe)
-
-					table.insert(demo.reflectionProbes, probe)
-				end
-			end
-
-			print("???", #demo.reflectionProbes)
-		end
-
-		demo.minBounds:from(minBounds:get())
-		demo.maxBounds:from(maxBounds:get())
-	end
-
-	local d = love.mouse.getY() / love.graphics.getHeight()
-	local p = maxBounds:subtract(minBounds):scale(0.5):add(minBounds)
-	local minBounds = Vector3(-10, -1, -10)
-	local maxBounds = Vector3(10, 20, 10)
-	if love.keyboard.isDown("space") or true then
-		demo.centerProbe:setPosition(Vector3(0, 1, 0))
-	else
-		demo.centerProbe:setPosition(p)
-	end
-	local halfBounds = demo.centerProbe:setBounds(minBounds, maxBounds)
-	demo.centerProbe:setFalloffBounds(minBounds, maxBounds)
-	-- demo.centerProbe:setFalloffBounds(
-	-- 	maxBounds:subtract(minBounds):scale(0.5):negate(),
-	-- 	maxBounds:subtract(minBounds):scale(0.5)
-	-- )
-	-- demo.centerProbe:setBounds(
-	-- 	maxBounds:subtract(minBounds):scale(0.45):negate(),
-	-- 	maxBounds:subtract(minBounds):scale(0.45)
-	-- )
 end
 
 local function prettyNumber(value)
@@ -659,168 +586,88 @@ local function prettyNumber(value)
 	return minus .. int:reverse():gsub("^,", "") .. fraction
 end
 
-local _position = Vector3()
 function demo.draw()
+	local qualityPreset = demo.runtime:getDefaultQualityPreset()
+
 	love.graphics.push("all")
 	love.graphics.setDepthMode("lequal", true)
 
-	demo.renderBuffer:bind()
-	love.graphics.clear(0, 0, 0, 0)
-
 	demo.renderer:cull(
-		demo.runtime:getDefaultQualityPreset(),
+		qualityPreset,
 		demo.scene,
 		demo.shadowRenderPass:getCullResult()
 	)
 	demo.renderer:filter(
-		demo.runtime:getDefaultQualityPreset(),
+		qualityPreset,
 		demo.scene,
 		demo.shadowFilteredCullResult
 	)
 	demo.renderer:sort(
-		demo.runtime:getDefaultQualityPreset(),
+		qualityPreset,
 		demo.scene,
 		demo.shadowOpaqueSortedCullResult
 	)
 	demo.renderer:sort(
-		demo.runtime:getDefaultQualityPreset(),
+		qualityPreset,
 		demo.scene,
 		demo.shadowMaskSortedCullResult
 	)
 	demo.renderer:draw(demo.shadowRenderPass)
 
-	-- demo.renderer:cull(
-	-- 	demo.runtime:getDefaultQualityPreset(),
-	-- 	demo.scene,
-	-- 	demo.reflectionRenderPass:getCullResult()
-	-- )
-	-- demo.renderer:draw(demo.reflectionRenderPass)
+	demo.renderer:cull(qualityPreset, demo.scene, demo.cullResult)
+	demo.renderer:filter(qualityPreset, demo.scene, demo.filteredCullResult)
+	demo.renderer:sort(qualityPreset, demo.scene, demo.opaqueSortedCullResult)
+	demo.renderer:sort(qualityPreset, demo.scene, demo.maskSortedCullResult)
 
-	demo.renderer:cull(
-		demo.runtime:getDefaultQualityPreset(),
-		demo.scene,
-		demo.forwardCullResult
-	)
-	demo.renderer:filter(
-		demo.runtime:getDefaultQualityPreset(),
-		demo.scene,
-		demo.filteredCullResult
-	)
-	demo.renderer:sort(
-		demo.runtime:getDefaultQualityPreset(),
-		demo.scene,
-		demo.opaqueSortedCullResult
-	)
-	demo.renderer:sort(
-		demo.runtime:getDefaultQualityPreset(),
-		demo.scene,
-		demo.maskSortedCullResult
-	)
-	demo.renderer:draw(demo.visibilityRenderPass)
+	if demo.mode == MODE_FORWARD then
+		demo.renderer:draw(demo.forwardRenderPass)
+		love.graphics.setDepthMode()
+		love.graphics.setCanvas()
+		love.graphics.clear(0, 0, 0, 1)
+		love.graphics.drawLayer(
+			demo.forwardRenderPass:getRenderBuffer():getCanvas(1),
+			1
+		)
+	else
+		demo.renderer:draw(demo.visibilityRenderPass)
+		demo.renderer:draw(demo.opaqueRenderPass)
 
-	demo.renderer:draw(demo.opaqueRenderPass)
+		love.graphics.setDepthMode()
+		love.graphics.setCanvas({
+			{ demo.outputRenderBuffer:getCanvas(1), layer = 1 },
+		})
+		love.graphics.clear(0, 0, 0, 0)
+		love.graphics.drawLayer(
+			demo.opaqueRenderPass:getLightRenderBuffer():getCanvas(1),
+			1
+		)
 
-	love.graphics.setDepthMode()
-	love.graphics.setCanvas({
-		{ demo.renderBuffer:getCanvas(1), layer = 1 },
-	})
-
-	local lightRenderBuffer = demo.opaqueRenderPass:getLightRenderBuffer()
-	love.graphics.drawLayer(lightRenderBuffer:getCanvas(1), 1)
+		love.graphics.setCanvas()
+		love.graphics.clear(0, 0, 0, 1)
+		love.graphics.drawLayer(demo.outputRenderBuffer:getCanvas(1), 1)
+	end
 
 	love.graphics.pop()
 
-	love.graphics.drawLayer(demo.renderBuffer:getCanvas(1), 1)
-	for i = 1, #demo.pointLights do
-		local position = demo.camera:project(
-			demo.pointLights[i].light:getPosition(),
-			love.graphics.getWidth(),
-			love.graphics.getHeight(),
-			_position
-		)
-		if
-			position.x >= 0
-			and position.x < love.graphics.getWidth()
-			and position.y >= 0
-			and position.y < love.graphics.getHeight()
-			and position.z >= 0
-			and position.z <= 1
-		then
-			love.graphics.circle(
-				"fill",
-				position.x,
-				love.graphics.getHeight() - position.y,
-				8
-			)
-		end
-	end
-
-	do
-		if demo.hit then
-			local position = demo.camera:project(
-				demo.hit,
-				love.graphics.getWidth(),
-				love.graphics.getHeight()
-			)
-
-			position.y = love.graphics.getHeight() - position.y
-
-			love.graphics.push("all")
-			love.graphics.setColor(1, 0, 1, 1)
-			love.graphics.rectangle(
-				"fill",
-				position.x - 4,
-				position.y - 4,
-				8,
-				8
-			)
-			love.graphics.print(
-				("%.2f, %.2f, %.2f (%.2f ms)"):format(
-					demo.hit.x,
-					demo.hit.y,
-					demo.hit.z,
-					demo.hitTime
-				),
-				position.x + 16,
-				position.y
-			)
-			love.graphics.pop()
-		end
-	end
-	local d = love.graphics.getStats()
-	local s = love.graphics.getDPIScale()
+	local stats = love.graphics.getStats()
+	local dpiScale = love.graphics.getDPIScale()
+	local triangleCount =
+		demo.runtime:getConfig():getMeshletFormat():getTriangleCount()
 	love.graphics.print(
-		("draw calls = %d (%s [%s triangles] scene, %s [%s triangles] lights, %s [%s triangles] total)\ncanvas switches = %d\nframe time = %f ms (%d FPS)\nscreen size = %d x %d"):format(
-			prettyNumber(d.drawcalls),
+		("mode = %s (Tab toggles)\ndraw calls = %d (%s [%s triangles] scene, %s [%s triangles] lights, %s [%s triangles] total)\ncanvas switches = %d\nframe time = %f ms (%d FPS)\nscreen size = %d x %d"):format(
+			demo.mode == MODE_FORWARD and "uber-shader" or "visibility-buffer",
+			prettyNumber(stats.drawcalls),
 			prettyNumber(demo.instancedDraws[1]),
-			prettyNumber(
-				demo.instancedDraws[1]
-					* demo.runtime
-						:getConfig()
-						:getMeshletFormat()
-						:getTriangleCount()
-			),
+			prettyNumber(demo.instancedDraws[1] * triangleCount),
 			prettyNumber(demo.instancedDraws[2]),
-			prettyNumber(
-				demo.instancedDraws[2]
-					* demo.runtime
-						:getConfig()
-						:getMeshletFormat()
-						:getTriangleCount()
-			),
+			prettyNumber(demo.instancedDraws[2] * triangleCount),
 			prettyNumber(demo.instancedDraws.total),
-			prettyNumber(
-				demo.instancedDraws.total
-					* demo.runtime
-						:getConfig()
-						:getMeshletFormat()
-						:getTriangleCount()
-			),
-			d.canvasswitches,
+			prettyNumber(demo.instancedDraws.total * triangleCount),
+			stats.canvasswitches,
 			love.timer.getAverageDelta() * 1000,
 			love.timer.getFPS(),
-			love.graphics.getWidth() * s,
-			love.graphics.getHeight() * s
+			love.graphics.getWidth() * dpiScale,
+			love.graphics.getHeight() * dpiScale
 		),
 		8,
 		8
